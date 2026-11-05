@@ -1,0 +1,25 @@
+{
+  "name": "jhakkasbrand-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch server.ts",
+    "start": "tsx server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lovable.dev/email-js": "^0.0.4",
+    "@lovable.dev/webhooks-js": "^0.0.1",
+    "@react-email/components": "^1.0.12",
+    "@supabase/supabase-js": "^2.105.3",
+    "dotenv": "^16.4.7",
+    "react": "^19.2.0",
+    "react-email": "^6.1.1",
+    "tsx": "^4.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.16.5",
+    "@types/react": "^19.2.0",
+    "typescript": "^5.8.3"
+  }
+}
