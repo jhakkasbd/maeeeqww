@@ -22,14 +22,14 @@ export const Route = createFileRoute("/chat")({
   errorComponent: ChatRouteErrorComponent,
 });
 
-function ChatRouteErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ChatRouteErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   const router = useRouter();
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="font-serif text-2xl mb-2">Chat unavailable</h1>
         <p className="text-sm text-muted-foreground mb-4">
-          {error?.message || "Something went wrong loading chat."}
+          {error instanceof Error ? error.message : "Something went wrong loading chat."}
         </p>
         <div className="flex gap-2 justify-center">
           <button
