@@ -4,7 +4,6 @@ import { Eye, EyeOff } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -18,7 +17,8 @@ export const Route = createFileRoute("/reset-password")({
 
 function ResetPasswordPage() {
   const navigate = useNavigate();
-  const { updatePassword } = useAuth();
+  const { verifyPasswordResetCode, confirmPasswordReset } = useAuth();
+  const [resetCode, setResetCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -30,48 +30,26 @@ function ResetPasswordPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     (async () => {
-      // Check for error in hash (Supabase puts errors in URL hash)
-      const hash = window.location.hash.slice(1);
-      if (hash) {
-        const hashParams = new URLSearchParams(hash);
-        const errCode = hashParams.get("error_code");
-        const errDesc = hashParams.get("error_description");
-        if (errCode || errDesc) {
-          setLinkExpired(true);
-          setError(
-            errDesc?.replace(/\+/g, " ") || "This password reset link is invalid or has expired.",
-          );
-          setVerifying(false);
-          return;
-        }
-      }
-
-      // Verify token_hash from query params (custom branded link from email)
       const url = new URL(window.location.href);
-      const tokenHash = url.searchParams.get("token_hash");
-      const type = url.searchParams.get("type");
-      if (tokenHash && type === "recovery") {
-        const { error: verifyError } = await supabase.auth.verifyOtp({
-          token_hash: tokenHash,
-          type: "recovery",
-        });
-        if (verifyError) {
-          setLinkExpired(true);
-          setError("This password reset link is invalid or has expired.");
-        }
+      const code = url.searchParams.get("oobCode");
+      if (url.searchParams.get("mode") !== "resetPassword" || !code) {
+        setLinkExpired(true);
+        setError("This password reset link is invalid or has expired.");
         setVerifying(false);
         return;
       }
 
-      // Otherwise check if user already has a recovery session
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) {
+      try {
+        await verifyPasswordResetCode(code);
+        setResetCode(code);
+      } catch {
         setLinkExpired(true);
-        setError("No active reset session. Please request a new password reset link.");
+        setError("This password reset link is invalid or has expired.");
+      } finally {
+        setVerifying(false);
       }
-      setVerifying(false);
     })();
-  }, []);
+  }, [verifyPasswordResetCode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,8 +60,8 @@ function ResetPasswordPage() {
     }
     setLoading(true);
     try {
-      await updatePassword(password);
-      navigate({ to: "/account" });
+      await confirmPasswordReset(resetCode, password);
+      navigate({ to: "/login" });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {

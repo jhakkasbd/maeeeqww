@@ -67,7 +67,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
         setName(order.customer_name);
         return;
       }
-      setName(user.email?.split("@")[0] || "Customer");
+      setName(user.displayName || user.email?.split("@")[0] || "Customer");
     };
     fetchName();
   }, [user]);

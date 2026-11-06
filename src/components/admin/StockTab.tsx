@@ -1,16 +1,20 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Save, Search } from "lucide-react";
+import { Save, Search, Share2 } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Product = Tables<"products">;
 
-export function StockTab() {
+export function StockTab({ onOpenMetaAds }: { onOpenMetaAds: () => void }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Record<string, number>>>({});
+  const [catalogDrafts, setCatalogDrafts] = useState<
+    Record<string, { enabled: boolean; set: string }>
+  >({});
+  const [saveError, setSaveError] = useState("");
 
   const fetch = useCallback(async () => {
     setLoading(true);
@@ -43,29 +47,64 @@ export function StockTab() {
     const variant = (p.variant_stock as Record<string, number>) || {};
     const useVariant = Object.keys(variant).length > 0;
     const totalLeft = Object.values(draft).reduce((s, n) => s + n, 0);
-    await supabase
+    const catalogDraft = catalogDrafts[p.id];
+    setSaveError("");
+    const { error } = await supabase
       .from("products")
       .update({
-        ...(useVariant ? { variant_stock: draft } : { size_stock: draft }),
-        in_stock: totalLeft > 0,
+        ...(drafts[p.id]
+          ? {
+              ...(useVariant ? { variant_stock: draft } : { size_stock: draft }),
+              in_stock: totalLeft > 0,
+            }
+          : {}),
+        ...(catalogDraft
+          ? {
+              meta_catalog_enabled: catalogDraft.enabled,
+              meta_catalog_set: catalogDraft.set,
+            }
+          : {}),
       })
       .eq("id", p.id);
+    if (error) {
+      console.error("Failed to save inventory and catalog settings", error);
+      setSaveError(`Could not save ${p.name}. Please try again.`);
+      setSavingId(null);
+      return;
+    }
     setSavingId(null);
     const next = { ...drafts };
     delete next[p.id];
     setDrafts(next);
-    fetch();
+    const nextCatalog = { ...catalogDrafts };
+    delete nextCatalog[p.id];
+    setCatalogDrafts(nextCatalog);
+    void fetch();
   };
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="font-serif text-2xl md:text-3xl text-foreground">Stock Management</h1>
-        <p className="text-sm text-muted-foreground mt-2">
-          Manage inventory per color × size. Stock levels are hidden from customers.
-        </p>
+      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-serif text-2xl text-foreground md:text-3xl">Stock Management</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Manage inventory per color × size and choose which products appear in Meta catalog ads.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenMetaAds}
+          className="flex items-center gap-2 border border-border px-4 py-2 text-xs text-foreground hover:border-gold"
+        >
+          <Share2 size={14} /> Bulk catalog management
+        </button>
       </div>
 
+      {saveError && (
+        <p role="alert" className="mb-4 text-sm text-destructive">
+          {saveError}
+        </p>
+      )}
       <div className="relative mb-6 max-w-md">
         <Search
           size={14}
@@ -91,7 +130,11 @@ export function StockTab() {
         <div className="space-y-4">
           {filtered.map((p) => {
             const draft = getDraft(p);
-            const dirty = !!drafts[p.id];
+            const dirty = !!drafts[p.id] || !!catalogDrafts[p.id];
+            const catalogDraft = catalogDrafts[p.id] || {
+              enabled: p.meta_catalog_enabled,
+              set: p.meta_catalog_set,
+            };
             const total = Object.values(draft).reduce((s, n) => s + (Number(n) || 0), 0);
             const keys = Object.keys(draft);
             return (
@@ -119,6 +162,33 @@ export function StockTab() {
                       <Save size={12} /> {savingId === p.id ? "Saving..." : "Save"}
                     </button>
                   )}
+                </div>
+                <div className="mb-4 grid gap-3 border-y border-border py-3 sm:grid-cols-2">
+                  <label className="flex items-center gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={catalogDraft.enabled}
+                      onChange={(event) =>
+                        setCatalogDrafts((current) => ({
+                          ...current,
+                          [p.id]: { ...catalogDraft, enabled: event.target.checked },
+                        }))
+                      }
+                    />
+                    Include this product in Meta catalog ads
+                  </label>
+                  <input
+                    value={catalogDraft.set}
+                    onChange={(event) =>
+                      setCatalogDrafts((current) => ({
+                        ...current,
+                        [p.id]: { ...catalogDraft, set: event.target.value },
+                      }))
+                    }
+                    placeholder={`Product set (default: ${p.category})`}
+                    aria-label={`Meta product set for ${p.name}`}
+                    className="w-full border border-border bg-background px-3 py-2 text-xs focus:border-gold focus:outline-none"
+                  />
                 </div>
                 {keys.length === 0 ? (
                   <p className="text-xs text-muted-foreground italic">

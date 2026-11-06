@@ -97,7 +97,7 @@ export function useChatSession() {
   const startSession = useCallback(async () => {
     if (!user) throw new Error("Login required");
     const customerName =
-      (user.user_metadata as { full_name?: string } | null)?.full_name || user.email || "Customer";
+      user.user_metadata.full_name || user.displayName || user.email || user.phone || "Customer";
     const { data, error } = await supabase
       .from("chat_sessions")
       .insert({ user_id: user.id, status: "open", customer_name: customerName })

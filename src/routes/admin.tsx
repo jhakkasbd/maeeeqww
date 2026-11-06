@@ -10,6 +10,7 @@ import { ImageUpload } from "@/components/ImageUpload";
 import { VideoUpload } from "@/components/VideoUpload";
 import { VariantStockGrid } from "@/components/VariantStockGrid";
 import { StockTab } from "@/components/admin/StockTab";
+import { MetaAdsTab } from "@/components/admin/MetaAdsTab";
 import { ReviewsTab } from "@/components/admin/ReviewsTab";
 import { FlashSalesTab } from "@/components/admin/FlashSalesTab";
 import { SupportChatTab } from "@/components/admin/SupportChatTab";
@@ -51,6 +52,7 @@ import {
   Ruler,
   UserCog,
   Search,
+  Megaphone,
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
@@ -109,6 +111,7 @@ function AdminPage() {
     { id: "products", label: "Products", icon: Package, staff: false },
     { id: "categories", label: "Categories", icon: Layers, staff: false },
     { id: "stock", label: "Stock", icon: Boxes, staff: false },
+    { id: "meta-ads", label: "Meta Ads & Catalog", icon: Megaphone, staff: false },
     { id: "orders", label: "Orders", icon: ShoppingCart, staff: true },
     { id: "reviews", label: "Reviews", icon: Star, staff: true },
     { id: "support", label: "Support Chat", icon: MessageCircle, staff: true },
@@ -253,7 +256,12 @@ function AdminPage() {
           {activeTab === "dashboard" && <DashboardTab onNavigate={setActiveTab} />}
           {activeTab === "products" && isAdmin && <ProductsTab />}
           {activeTab === "categories" && isAdmin && <CategoriesTab />}
-          {activeTab === "stock" && isAdmin && <StockTab />}
+          {activeTab === "stock" && isAdmin && (
+            <StockTab onOpenMetaAds={() => setActiveTab("meta-ads")} />
+          )}
+          {activeTab === "meta-ads" && isAdmin && (
+            <MetaAdsTab onOpenInventory={() => setActiveTab("stock")} />
+          )}
           {activeTab === "orders" && <OrdersTab />}
           {activeTab === "reviews" && <ReviewsTab />}
           {activeTab === "support" && <SupportChatTab />}
@@ -2035,8 +2043,8 @@ function SettingsTab() {
           <p className="text-xs leading-relaxed text-muted-foreground">
             Add the Pixel ID from Meta Events Manager, then save. Tracking starts only after a
             visitor allows advertising cookies. Events include PageView, ViewContent, AddToCart,
-            InitiateCheckout, and Purchase. For catalog ads, make sure your Meta catalog uses
-            product IDs that match the store product IDs. Never enter an access token here.
+            InitiateCheckout, and Purchase. Manage catalog products and the scheduled feed in the
+            Meta Ads & Catalog tab. Never enter an access token here.
           </p>
         </SettingCard>
 

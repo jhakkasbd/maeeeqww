@@ -144,7 +144,7 @@ function AccountPage() {
         <div className="max-w-7xl mx-auto px-6 text-center">
           <p className="eyebrow text-blu mb-3">My Account</p>
           <h1 className="display-xl text-foreground mb-2">{profile?.full_name || "Welcome"}</h1>
-          <p className="text-sm text-muted-foreground font-light">{user.email}</p>
+          <p className="text-sm text-muted-foreground font-light">{user.email || user.phone}</p>
 
           {/* Quick stats */}
           <div className="grid grid-cols-3 gap-4 max-w-xl mx-auto mt-10">
@@ -270,6 +270,7 @@ function AccountPage() {
                     {[
                       { label: "Name", value: profile?.full_name },
                       { label: "Email", value: user.email },
+                      { label: "Sign-in phone", value: user.phone },
                       { label: "Phone", value: profile?.phone },
                       { label: "Address", value: profile?.address },
                     ].map((row) => (

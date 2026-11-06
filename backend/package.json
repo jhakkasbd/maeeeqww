@@ -13,6 +13,7 @@
     "@react-email/components": "^1.0.12",
     "@supabase/supabase-js": "^2.105.3",
     "dotenv": "^16.4.7",
+    "firebase-admin": "^14.5.0",
     "react": "^19.2.0",
     "react-email": "^6.1.1",
     "tsx": "^4.21.0"

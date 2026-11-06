@@ -35,11 +35,11 @@ interface AppliedCoupon {
 
 function CheckoutPage() {
   const { items, totalPrice, clearCart } = useCart();
-  const { user, session, loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [email, setEmail] = useState(user?.email || "");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(user?.phone || "");
   const [street, setStreet] = useState("");
   const [city, setCity] = useState("");
   const [division, setDivision] = useState("");
@@ -67,6 +67,10 @@ function CheckoutPage() {
   useEffect(() => {
     if (user?.email) setEmail(user.email);
   }, [user?.email]);
+
+  useEffect(() => {
+    if (user?.phone) setPhone(user.phone);
+  }, [user?.phone]);
 
   useEffect(() => {
     if (!division) {
@@ -98,8 +102,7 @@ function CheckoutPage() {
 
   const applyCoupon = async () => {
     if (!couponCode.trim()) return;
-    const { data: authData } = await supabase.auth.getSession();
-    if (!user || !authData.session) {
+    if (!user) {
       setCouponError("Please log in to apply a coupon");
       return;
     }
@@ -142,8 +145,7 @@ function CheckoutPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) return;
-    const { data: authData } = await supabase.auth.getSession();
-    if (!user || !authData.session) {
+    if (!user) {
       navigate({ to: "/login", search: { redirect: "/checkout" } as never });
       return;
     }
@@ -280,7 +282,7 @@ function CheckoutPage() {
     }
   };
 
-  if (authLoading || !user || !session) {
+  if (authLoading || !user) {
     return (
       <div className="min-h-screen">
         <Navbar />

@@ -469,6 +469,8 @@ export type Database = {
           image_url: string | null;
           images: string[];
           in_stock: boolean;
+          meta_catalog_enabled: boolean;
+          meta_catalog_set: string;
           name: string;
           original_price: number | null;
           price: number;
@@ -491,6 +493,8 @@ export type Database = {
           image_url?: string | null;
           images?: string[];
           in_stock?: boolean;
+          meta_catalog_enabled?: boolean;
+          meta_catalog_set?: string;
           name: string;
           original_price?: number | null;
           price?: number;
@@ -513,6 +517,8 @@ export type Database = {
           image_url?: string | null;
           images?: string[];
           in_stock?: boolean;
+          meta_catalog_enabled?: boolean;
+          meta_catalog_set?: string;
           name?: string;
           original_price?: number | null;
           price?: number;

@@ -1,21 +1,35 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import type { User, Session } from "@supabase/supabase-js";
+import {
+  confirmFirebasePasswordReset,
+  createFirebaseEmailAccount,
+  listenToFirebaseAuth,
+  resendFirebaseEmailVerification,
+  sendFirebasePasswordReset,
+  setFirebasePhonePassword,
+  signInWithFirebaseEmail,
+  signInWithFirebasePhonePassword,
+  signInWithGoogle as firebaseGoogleSignIn,
+  signOutFirebaseUser,
+  startFirebasePhoneSignUp,
+  updateFirebasePassword,
+  verifyFirebasePhoneSignup,
+  verifyFirebasePasswordResetCode,
+  type AppUser,
+} from "@/integrations/firebase/client";
 
-interface AuthState {
-  user: User | null;
-  session: Session | null;
+type AuthState = {
+  user: AppUser | null;
   loading: boolean;
-}
+  error: string | null;
+};
 
-// ============= Global singleton store =============
-// One auth listener, one getSession call, shared across the entire app.
-let state: AuthState = { user: null, session: null, loading: true };
+let state: AuthState = { user: null, loading: true, error: null };
 const listeners = new Set<() => void>();
 let initialized = false;
+let stopAuthListener: (() => void) | null = null;
 
 function emit() {
-  listeners.forEach((l) => l());
+  listeners.forEach((listener) => listener());
 }
 
 function setState(next: AuthState) {
@@ -26,13 +40,12 @@ function setState(next: AuthState) {
 function init() {
   if (initialized || typeof window === "undefined") return;
   initialized = true;
-
-  supabase.auth.onAuthStateChange((_event, session) => {
-    setState({ user: session?.user ?? null, session, loading: false });
-  });
-
-  supabase.auth.getSession().then(({ data: { session } }) => {
-    setState({ user: session?.user ?? null, session, loading: false });
+  stopAuthListener = listenToFirebaseAuth((user, error) => {
+    setState({
+      user,
+      loading: false,
+      error: error?.message ?? null,
+    });
   });
 }
 
@@ -41,6 +54,11 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+    if (listeners.size === 0) {
+      stopAuthListener?.();
+      stopAuthListener = null;
+      initialized = false;
+    }
   };
 }
 
@@ -48,7 +66,7 @@ function getSnapshot() {
   return state;
 }
 
-const SERVER_STATE: AuthState = { user: null, session: null, loading: true };
+const SERVER_STATE: AuthState = { user: null, loading: true, error: null };
 function getServerSnapshot() {
   return SERVER_STATE;
 }
@@ -56,45 +74,70 @@ function getServerSnapshot() {
 export function useAuth() {
   const current = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
-  const signUp = useCallback(async (email: string, password: string, fullName: string) => {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: fullName },
-        emailRedirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
-      },
-    });
-    if (error) throw error;
-    if (data.session) setState({ user: data.session.user, session: data.session, loading: false });
+  const signUp = useCallback(async (identifier: string, password: string, fullName: string) => {
+    if (identifier.includes("@")) {
+      await createFirebaseEmailAccount(identifier, password, fullName);
+      return { needsPhoneVerification: false };
+    }
+    await startFirebasePhoneSignUp(identifier);
+    return { needsPhoneVerification: true };
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+  const verifyPhoneSignUp = useCallback(async (code: string, fullName: string) => {
+    await verifyFirebasePhoneSignup(code, fullName);
+  }, []);
+
+  const setPhonePassword = useCallback(async (password: string) => {
+    await setFirebasePhonePassword(password);
+  }, []);
+
+  const signIn = useCallback(async (identifier: string, password: string) => {
+    if (identifier.includes("@")) {
+      await signInWithFirebaseEmail(identifier, password);
+    } else {
+      await signInWithFirebasePhonePassword(identifier, password);
+    }
+  }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    await firebaseGoogleSignIn();
   }, []);
 
   const resetPassword = useCallback(async (email: string) => {
-    const redirectTo = "https://jhakkasbd.com/reset-password";
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
-    if (error) throw error;
+    await sendFirebasePasswordReset(email);
+  }, []);
+
+  const resendEmailVerification = useCallback(async () => {
+    await resendFirebaseEmailVerification();
+  }, []);
+
+  const verifyPasswordResetCode = useCallback(async (code: string) => {
+    return verifyFirebasePasswordResetCode(code);
+  }, []);
+
+  const confirmPasswordReset = useCallback(async (code: string, password: string) => {
+    await confirmFirebasePasswordReset(code, password);
   }, []);
 
   const updatePassword = useCallback(async (password: string) => {
-    const { error } = await supabase.auth.updateUser({ password });
-    if (error) throw error;
+    await updateFirebasePassword(password);
   }, []);
 
   const signOut = useCallback(async () => {
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
+    await signOutFirebaseUser();
   }, []);
 
   return {
     ...current,
     signUp,
     signIn,
+    verifyPhoneSignUp,
+    setPhonePassword,
+    signInWithGoogle,
     resetPassword,
+    resendEmailVerification,
+    verifyPasswordResetCode,
+    confirmPasswordReset,
     updatePassword,
     signOut,
   };
