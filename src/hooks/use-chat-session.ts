@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useAuth } from "@/hooks/use-auth";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables } from "@/integrations/mongodb/types";
 
 export type ChatSession = Tables<"chat_sessions">;
 export type ChatMessage = Tables<"chat_messages">;
@@ -25,7 +25,7 @@ export function useChatSession() {
       return;
     }
     setLoading(true);
-    const { data: s } = await supabase
+    const { data: s } = await mongo
       .from("chat_sessions")
       .select("*")
       .eq("user_id", user.id)
@@ -37,7 +37,7 @@ export function useChatSession() {
     setSession(s ?? null);
 
     if (s) {
-      const { data: msgs } = await supabase
+      const { data: msgs } = await mongo
         .from("chat_messages")
         .select("*")
         .eq("session_id", s.id)
@@ -57,7 +57,7 @@ export function useChatSession() {
   useEffect(() => {
     if (!user || !session) return;
 
-    const channel = supabase
+    const channel = mongo
       .channel(`${channelKeyRef.current}-${session.id}`)
       .on(
         "postgres_changes",
@@ -90,7 +90,7 @@ export function useChatSession() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      mongo.removeChannel(channel);
     };
   }, [user, session]);
 
@@ -98,7 +98,7 @@ export function useChatSession() {
     if (!user) throw new Error("Login required");
     const customerName =
       user.user_metadata.full_name || user.displayName || user.email || user.phone || "Customer";
-    const { data, error } = await supabase
+    const { data, error } = await mongo
       .from("chat_sessions")
       .insert({ user_id: user.id, status: "open", customer_name: customerName })
       .select()
@@ -116,7 +116,7 @@ export function useChatSession() {
       if (!active || active.status !== "open") {
         active = await startSession();
       }
-      const { error } = await supabase.from("chat_messages").insert({
+      const { error } = await mongo.from("chat_messages").insert({
         session_id: active.id,
         sender_role: "customer",
         sender_user_id: user.id,

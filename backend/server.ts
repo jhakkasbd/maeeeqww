@@ -1,14 +1,16 @@
 import "dotenv/config";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { handleAuthPreview } from "./handlers/auth-preview";
-import { handleAuthWebhook } from "./handlers/auth-webhook";
-import { handleEmailQueue } from "./handlers/email-queue";
 import { handleMetaCatalog } from "./handlers/meta-catalog";
 import {
   handleFirebaseSession,
   handlePhonePasswordLogin,
   handlePhonePasswordRegistration,
 } from "./handlers/firebase-auth";
+import { handleMongoQuery, handleMongoRpc } from "./handlers/mongo-api";
+import { handleOrderNotification } from "./handlers/order-notification";
+import { getMongoDatabase } from "./lib/mongo";
+import { handleMetaEvent } from "./handlers/meta-events";
+import { handleMetaSettingsGet, handleMetaSettingsSave } from "./handlers/meta-settings";
 
 const port = Number(process.env.PORT ?? 8081);
 const maxRequestBodyBytes = 2 * 1024 * 1024;
@@ -16,15 +18,20 @@ const maxRequestBodyBytes = 2 * 1024 * 1024;
 class PayloadTooLargeError extends Error {}
 
 const postHandlers: Record<string, (request: Request) => Promise<Response>> = {
-  "/lovable/email/auth/webhook": handleAuthWebhook,
-  "/lovable/email/auth/preview": handleAuthPreview,
-  "/lovable/email/queue/process": handleEmailQueue,
+  "/meta/events": handleMetaEvent,
 };
 
 const authHandlers: Record<string, (request: Request) => Promise<Response>> = {
   "/auth/session": handleFirebaseSession,
   "/auth/phone/password/register": handlePhonePasswordRegistration,
   "/auth/phone/password/login": handlePhonePasswordLogin,
+  "/functions/notify-order": handleOrderNotification,
+  "/meta/settings": handleMetaSettingsSave,
+};
+
+const databaseHandlers: Record<string, (request: Request) => Promise<Response>> = {
+  "/db/query": handleMongoQuery,
+  "/db/rpc": handleMongoRpc,
 };
 
 function isAllowedAuthOrigin(origin: string | undefined) {
@@ -36,7 +43,14 @@ function isAllowedAuthOrigin(origin: string | undefined) {
   if (process.env.NODE_ENV !== "production") {
     allowedOrigins.push("http://localhost:8080", "http://localhost:5173");
   }
-  return allowedOrigins.includes(origin);
+  for (const allowedOrigin of allowedOrigins) {
+    if (allowedOrigin === origin) return true;
+    if (allowedOrigin.includes("*")) {
+      const [prefix, suffix = ""] = allowedOrigin.split("*", 2);
+      if (origin.startsWith(prefix) && origin.endsWith(suffix)) return true;
+    }
+  }
+  return false;
 }
 
 async function toWebRequest(incoming: IncomingMessage): Promise<Request> {
@@ -74,7 +88,26 @@ async function writeResponse(response: Response, outgoing: ServerResponse) {
 async function handleRequest(incoming: IncomingMessage, outgoing: ServerResponse): Promise<void> {
   const url = new URL(incoming.url ?? "/", "http://localhost");
 
-  if (url.pathname.startsWith("/auth/")) {
+  if (url.pathname === "/meta/settings" && incoming.method === "GET") {
+    const origin = incoming.headers.origin;
+    if (!isAllowedAuthOrigin(origin)) {
+      await writeResponse(
+        Response.json({ error: "Origin is not allowed" }, { status: 403 }),
+        outgoing,
+      );
+      return;
+    }
+    if (origin) outgoing.setHeader("Access-Control-Allow-Origin", origin);
+    outgoing.setHeader("Vary", "Origin");
+    await writeResponse(await handleMetaSettingsGet(await toWebRequest(incoming)), outgoing);
+    return;
+  }
+
+  if (
+    url.pathname.startsWith("/auth/") ||
+    url.pathname.startsWith("/db/") ||
+    url.pathname.startsWith("/functions/")
+  ) {
     const origin = incoming.headers.origin;
     if (!isAllowedAuthOrigin(origin)) {
       await writeResponse(
@@ -95,8 +128,8 @@ async function handleRequest(incoming: IncomingMessage, outgoing: ServerResponse
       return;
     }
 
-    const authHandler = authHandlers[url.pathname];
-    if (!authHandler) {
+    const handler = authHandlers[url.pathname] ?? databaseHandlers[url.pathname];
+    if (!handler) {
       await writeResponse(Response.json({ error: "Not found" }, { status: 404 }), outgoing);
       return;
     }
@@ -108,15 +141,27 @@ async function handleRequest(incoming: IncomingMessage, outgoing: ServerResponse
       );
       return;
     }
-    await writeResponse(await authHandler(await toWebRequest(incoming)), outgoing);
+    await writeResponse(await handler(await toWebRequest(incoming)), outgoing);
     return;
   }
 
   if (url.pathname === "/health" && incoming.method === "GET") {
-    await writeResponse(
-      Response.json({ status: "ok" }, { headers: { "Access-Control-Allow-Origin": "*" } }),
-      outgoing,
-    );
+    try {
+      await (await getMongoDatabase()).command({ ping: 1 });
+      await writeResponse(
+        Response.json({ status: "ok" }, { headers: { "Access-Control-Allow-Origin": "*" } }),
+        outgoing,
+      );
+    } catch (error) {
+      console.error("Backend health check failed", error);
+      await writeResponse(
+        Response.json(
+          { status: "unavailable", error: "MongoDB is not ready" },
+          { status: 503, headers: { "Access-Control-Allow-Origin": "*" } },
+        ),
+        outgoing,
+      );
+    }
     return;
   }
 
@@ -137,6 +182,26 @@ async function handleRequest(incoming: IncomingMessage, outgoing: ServerResponse
   if (!handler) {
     await writeResponse(Response.json({ error: "Not found" }, { status: 404 }), outgoing);
     return;
+  }
+  if (url.pathname === "/meta/events") {
+    const origin = incoming.headers.origin;
+    if (!isAllowedAuthOrigin(origin)) {
+      await writeResponse(
+        Response.json({ error: "Origin is not allowed" }, { status: 403 }),
+        outgoing,
+      );
+      return;
+    }
+    if (origin) outgoing.setHeader("Access-Control-Allow-Origin", origin);
+    outgoing.setHeader("Vary", "Origin");
+    outgoing.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    outgoing.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    outgoing.setHeader("Access-Control-Max-Age", "600");
+    if (incoming.method === "OPTIONS") {
+      outgoing.statusCode = 204;
+      outgoing.end();
+      return;
+    }
   }
   if (incoming.method !== "POST") {
     outgoing.setHeader("Allow", "POST");

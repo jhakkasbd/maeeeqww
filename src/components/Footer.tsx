@@ -3,10 +3,13 @@ import { Instagram, Facebook, Youtube } from "lucide-react";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { useSiteSettings, getSetting } from "@/hooks/use-site-settings";
 import { useCategories } from "@/hooks/use-categories";
+import { BrandLogo } from "@/components/BrandLogo";
+import { useTheme } from "@/hooks/use-theme";
 
 export function Footer() {
   const { settings } = useSiteSettings();
   const { featured: featuredCategories } = useCategories();
+  const { theme } = useTheme();
 
   const brandName = getSetting(settings, "brand_name", "JHAKKAS");
   const tagline = getSetting(settings, "footer_tagline", "Streetwear made for the bold.");
@@ -219,9 +222,10 @@ export function Footer() {
           {/* Massive brand wordmark */}
           <div className="border-t border-white/10 pt-10">
             <div className="flex items-center justify-center mb-10">
-              <span className="brand-wordmark text-[18vw] md:text-[14vw] leading-[0.85] select-none">
-                {brandName}
-              </span>
+              <BrandLogo
+                variant={theme}
+                className="w-[92%] md:w-[78%] h-auto select-none"
+              />
             </div>
 
             <div className="flex flex-col md:flex-row justify-between items-center gap-4 pt-6 border-t border-white/10">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 
 export type SiteSettings = Record<string, string>;
 
@@ -10,7 +10,7 @@ async function loadSettings(): Promise<SiteSettings> {
   if (cache) return cache;
   if (inflight) return inflight;
   inflight = (async () => {
-    const { data } = await supabase.from("site_settings").select("key, value");
+    const { data } = await mongo.from("site_settings").select("key, value");
     const out: SiteSettings = {};
     (data || []).forEach((row) => {
       if (typeof row.value === "string") out[row.key] = row.value;

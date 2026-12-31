@@ -3,12 +3,12 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useAdmin } from "@/hooks/use-admin";
 import { useWishlist } from "@/hooks/use-wishlist";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 // ProductCard removed — wishlist has its own page
 import { User, Package, Heart, MapPin, LogOut, Shield, ChevronDown, ChevronUp } from "lucide-react";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables } from "@/integrations/mongodb/types";
 import { getOrderItems } from "@/lib/order-items";
 
 interface AccountSearch {
@@ -68,7 +68,7 @@ function AccountPage() {
 
   useEffect(() => {
     if (!user) return;
-    supabase
+    mongo
       .from("profiles")
       .select("*")
       .eq("user_id", user.id)
@@ -81,7 +81,7 @@ function AccountPage() {
           setAddress(data.address || "");
         }
       });
-    supabase
+    mongo
       .from("orders")
       .select("*")
       .eq("user_id", user.id)
@@ -96,7 +96,7 @@ function AccountPage() {
   const handleSave = async () => {
     if (!user) return;
     setSaving(true);
-    await supabase
+    await mongo
       .from("profiles")
       .update({ full_name: fullName, phone, address })
       .eq("user_id", user.id);

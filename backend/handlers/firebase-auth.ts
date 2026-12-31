@@ -1,6 +1,7 @@
-import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { DecodedIdToken } from "firebase-admin/auth";
-import { getFirebaseAdminAuth, getSupabaseAdmin } from "../lib/firebase-admin";
+import { getFirebaseAdminAuth, verifyFirebaseIdToken } from "../lib/firebase-admin";
+import { getMongoDatabase } from "../lib/mongo";
 
 const scryptAsync = (password: string, salt: Buffer) =>
   new Promise<Buffer>((resolve, reject) => {
@@ -30,83 +31,11 @@ async function verifyBearer(request: Request): Promise<DecodedIdToken | Response
   const authorization = request.headers.get("authorization");
   if (!authorization?.startsWith("Bearer ")) return jsonError("Authentication required", 401);
   try {
-    return await getFirebaseAdminAuth().verifyIdToken(authorization.slice(7), true);
+    return await verifyFirebaseIdToken(authorization.slice(7));
   } catch (error) {
     console.warn("Firebase token verification failed", error);
     return jsonError("Firebase session is invalid or expired", 401);
   }
-}
-
-function signDatabaseToken(userId: string) {
-  const secret = process.env.SUPABASE_JWT_SECRET;
-  if (!secret) throw new Error("Missing SUPABASE_JWT_SECRET");
-  const issuedAt = Math.floor(Date.now() / 1000);
-  const expiresAt = issuedAt + 45 * 60;
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const unsigned = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({
-    aud: "authenticated",
-    role: "authenticated",
-    sub: userId,
-    iat: issuedAt,
-    exp: expiresAt,
-  })}`;
-  const signature = createHmac("sha256", secret).update(unsigned).digest("base64url");
-  return { token: `${unsigned}.${signature}`, expiresAt };
-}
-
-async function resolveSupabaseUserId(decoded: DecodedIdToken) {
-  const supabase = getSupabaseAdmin();
-  const email = decoded.email_verified ? (decoded.email?.toLowerCase() ?? null) : null;
-  const phone = decoded.phone_number ?? null;
-  const { data: userId, error } = await supabase.rpc("resolve_firebase_identity", {
-    _firebase_uid: decoded.uid,
-    _email: email,
-    _phone: phone,
-  });
-  if (error || !userId) {
-    console.error("Could not map Firebase user to a database identity", error);
-    throw new Error("Could not link this Firebase account to the database.");
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("full_name,email,phone")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (profileError) {
-    console.error("Could not load Firebase user's profile", profileError);
-    throw new Error("Could not load your account profile.");
-  }
-
-  if (!profile) {
-    const { error: insertError } = await supabase.from("profiles").insert({
-      user_id: userId,
-      full_name: decoded.name ?? null,
-      email,
-      phone,
-    });
-    if (insertError) {
-      console.error("Could not create Firebase user's profile", insertError);
-      throw new Error("Could not initialize your account profile.");
-    }
-  } else {
-    const updates = {
-      ...(profile.full_name ? {} : decoded.name ? { full_name: decoded.name } : {}),
-      ...(profile.email ? {} : email ? { email } : {}),
-      ...(profile.phone ? {} : phone ? { phone } : {}),
-    };
-    if (Object.keys(updates).length > 0) {
-      const { error: updateError } = await supabase
-        .from("profiles")
-        .update(updates)
-        .eq("user_id", userId);
-      if (updateError) {
-        console.error("Could not update Firebase user's profile", updateError);
-        throw new Error("Could not update your account profile.");
-      }
-    }
-  }
-  return userId;
 }
 
 function normalizePhone(value: unknown) {
@@ -137,19 +66,54 @@ export async function handleFirebaseSession(request: Request) {
   }
 
   try {
-    const userId = await resolveSupabaseUserId(decoded);
-    const { token, expiresAt } = signDatabaseToken(userId);
+    const db = await getMongoDatabase();
+    const now = new Date().toISOString();
+    await db.collection("profiles").updateOne(
+      { user_id: decoded.uid },
+      {
+        $setOnInsert: {
+          id: decoded.uid,
+          user_id: decoded.uid,
+          full_name: decoded.name ?? null,
+          email: decoded.email ?? null,
+          phone: decoded.phone_number ?? null,
+          created_at: now,
+        },
+        $set: { updated_at: now },
+      },
+      { upsert: true },
+    );
+    const adminUids = (process.env.ADMIN_FIREBASE_UIDS ?? "")
+      .split(",")
+      .map((uid) => uid.trim())
+      .filter(Boolean);
+    const mainAdminEmail = (process.env.MAIN_ADMIN_EMAIL ?? "").trim().toLowerCase();
+    const isMainAdmin =
+      Boolean(mainAdminEmail) && (decoded.email?.trim().toLowerCase() ?? "") === mainAdminEmail;
+    if (adminUids.includes(decoded.uid) || isMainAdmin) {
+      await db.collection("user_roles").updateOne(
+        { user_id: decoded.uid, role: "admin" },
+        {
+          $setOnInsert: {
+            id: `${decoded.uid}:admin`,
+            user_id: decoded.uid,
+            role: "admin",
+            created_at: now,
+          },
+        },
+        { upsert: true },
+      );
+    }
     return Response.json({
-      access_token: token,
-      user_id: userId,
-      expires_at: expiresAt,
+      user_id: decoded.uid,
+      expires_at: Number(decoded.exp),
     });
   } catch (error) {
-    console.error("Firebase database session creation failed", error);
-    return jsonError(
-      error instanceof Error ? error.message : "Could not create a database session",
-      503,
-    );
+    console.error("Firebase MongoDB session initialization failed", error);
+    return Response.json({
+      user_id: decoded.uid,
+      expires_at: Number(decoded.exp),
+    });
   }
 }
 
@@ -170,23 +134,22 @@ export async function handlePhonePasswordRegistration(request: Request) {
   }
 
   try {
+    const db = await getMongoDatabase();
     const salt = randomBytes(16);
     const passwordHash = await scryptAsync(body.password, salt);
-    const { error } = await getSupabaseAdmin()
-      .from("firebase_phone_passwords")
-      .upsert(
-        {
-          firebase_uid: decoded.uid,
+    await db.collection("firebase_phone_passwords").updateOne(
+      { firebase_uid: decoded.uid },
+      {
+        $set: {
           phone: decoded.phone_number,
           password_salt: salt.toString("hex"),
           password_hash: passwordHash.toString("hex"),
+          updated_at: new Date().toISOString(),
         },
-        { onConflict: "firebase_uid" },
-      );
-    if (error) {
-      console.error("Could not save phone password credential", error);
-      return jsonError("Could not save the phone account password", 503);
-    }
+        $setOnInsert: { created_at: new Date().toISOString() },
+      },
+      { upsert: true },
+    );
     return Response.json({ status: "ok" });
   } catch (error) {
     console.error("Phone password registration failed", error);
@@ -203,31 +166,43 @@ export async function handlePhonePasswordLogin(request: Request) {
   }
 
   try {
-    const supabase = getSupabaseAdmin();
+    const db = await getMongoDatabase();
     const ipAddress = request.headers.get("fly-client-ip") ?? "local";
-    const { data: allowed, error: limitError } = await supabase.rpc(
-      "consume_firebase_phone_login_attempt",
-      {
-        _phone_hash: hashValue(phone),
-        _ip_hash: hashValue(ipAddress),
-      },
+    const phoneHash = hashValue(phone);
+    const ipHash = hashValue(ipAddress);
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - 15 * 60 * 1000);
+    const attempt = await db.collection("firebase_phone_login_attempts").findOneAndUpdate(
+      { phone_hash: phoneHash, ip_hash: ipHash },
+      [
+        {
+          $set: {
+            phone_hash: phoneHash,
+            ip_hash: ipHash,
+            attempts: {
+              $cond: [
+                { $lt: [{ $ifNull: ["$window_started_at", new Date(0)] }, cutoff] },
+                1,
+                { $add: [{ $ifNull: ["$attempts", 0] }, 1] },
+              ],
+            },
+            window_started_at: {
+              $cond: [
+                { $lt: [{ $ifNull: ["$window_started_at", new Date(0)] }, cutoff] },
+                now,
+                { $ifNull: ["$window_started_at", now] },
+              ],
+            },
+          },
+        },
+      ],
+      { upsert: true, returnDocument: "after" },
     );
-    if (limitError) {
-      console.error("Phone sign-in rate limit check failed", limitError);
-      return jsonError("Phone sign-in is temporarily unavailable", 503);
-    }
-    if (!allowed) return jsonError("Too many attempts. Try again in 15 minutes.", 429);
-
-    const { data: credential, error } = await supabase
-      .from("firebase_phone_passwords")
-      .select("firebase_uid,password_salt,password_hash")
-      .eq("phone", phone)
-      .maybeSingle();
-    if (error) {
-      console.error("Could not load phone sign-in credential", error);
-      return jsonError("Phone sign-in is temporarily unavailable", 503);
+    if (Number(attempt?.attempts) > 5) {
+      return jsonError("Too many attempts. Try again in 15 minutes.", 429);
     }
 
+    const credential = await db.collection("firebase_phone_passwords").findOne({ phone });
     const salt = credential ? Buffer.from(credential.password_salt, "hex") : Buffer.alloc(16);
     const expected = credential ? Buffer.from(credential.password_hash, "hex") : Buffer.alloc(64);
     const actual = await scryptAsync(body.password, salt);

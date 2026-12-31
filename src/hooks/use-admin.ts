@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useAuth } from "./use-auth";
 
 type RoleState = {
@@ -29,7 +29,7 @@ function getSnapshot() {
   return cache;
 }
 
-async function load(userId: string | null) {
+async function load(userId: string | null, email: string | null = null) {
   if (cache.userId === userId && !cache.loading) return;
   if (inflight && cache.userId === userId) return inflight;
   cache = { userId, isAdmin: false, isModerator: false, loading: true };
@@ -40,8 +40,10 @@ async function load(userId: string | null) {
     return;
   }
   inflight = (async () => {
-    const { data } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+    const { data } = await mongo.from("user_roles").select("role").eq("user_id", userId);
     const roles = (data || []).map((r) => r.role);
+    const mainAdminEmail = "samyalhasansaif@gmail.com";
+    if (email?.trim().toLowerCase() === mainAdminEmail) roles.push("admin");
     cache = {
       userId,
       isAdmin: roles.includes("admin"),
@@ -63,10 +65,11 @@ export function invalidateAdmin() {
 export function useAdmin() {
   const { user } = useAuth();
   const userId = user?.id ?? null;
+  const email = user?.email ?? null;
 
   useEffect(() => {
-    load(userId);
-  }, [userId]);
+    load(userId, email);
+  }, [userId, email]);
 
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const matches = state.userId === userId;

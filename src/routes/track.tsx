@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { ArrowLeft, Search, Package, CheckCircle2, Truck, Clock, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -81,7 +81,7 @@ function TrackPage() {
     setSearched(true);
     setOrder(null);
     try {
-      const { data, error } = await supabase.rpc("track_order", {
+      const { data, error } = await mongo.rpc("track_order", {
         _order_id: oid || undefined,
         _email: em || undefined,
         _phone: ph || undefined,

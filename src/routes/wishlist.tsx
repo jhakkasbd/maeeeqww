@@ -5,8 +5,8 @@ import { Footer } from "@/components/Footer";
 import { ProductCard } from "@/components/ProductCard";
 import { useAuth } from "@/hooks/use-auth";
 import { useWishlist } from "@/hooks/use-wishlist";
-import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import { mongo } from "@/integrations/mongodb/client";
+import type { Tables } from "@/integrations/mongodb/types";
 import { Heart, ArrowLeft, LogIn } from "lucide-react";
 
 export const Route = createFileRoute("/wishlist")({
@@ -41,7 +41,7 @@ function WishlistPage() {
     }
     setLoadingProducts(true);
     const ids = items.map((i) => i.product_id);
-    supabase
+    mongo
       .from("products")
       .select("*")
       .in("id", ids)

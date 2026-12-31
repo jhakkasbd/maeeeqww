@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Search, X, ArrowRight } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import { mongo } from "@/integrations/mongodb/client";
+import type { Tables } from "@/integrations/mongodb/types";
 
 type Product = Tables<"products">;
 
@@ -27,7 +27,7 @@ export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
       setTimeout(() => inputRef.current?.focus(), 100);
       document.body.style.overflow = "hidden";
       // Featured products shown as suggestions when no query
-      supabase
+      mongo
         .from("products")
         .select("*")
         .eq("featured", true)
@@ -54,7 +54,7 @@ export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
     setLoading(true);
     const timer = setTimeout(async () => {
       const q = query.trim();
-      const { data } = await supabase
+      const { data } = await mongo
         .from("products")
         .select("*")
         .or(`name.ilike.%${q}%,description.ilike.%${q}%,category.ilike.%${q}%`)

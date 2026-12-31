@@ -1,4 +1,4 @@
-import type { Json } from "@/integrations/supabase/types";
+import type { Json } from "@/integrations/mongodb/types";
 
 export interface OrderLineItem {
   name: string;

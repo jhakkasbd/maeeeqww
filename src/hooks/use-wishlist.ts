@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useAuth } from "@/hooks/use-auth";
 
 export interface WishlistItem {
@@ -45,7 +45,7 @@ async function loadFor(userId: string | null) {
   loading = true;
   emit();
   inflight = (async () => {
-    const { data } = await supabase
+    const { data } = await mongo
       .from("wishlists")
       .select("id, product_id, created_at")
       .eq("user_id", userId)
@@ -88,12 +88,12 @@ export function useWishlist() {
       if (!userId) return { ok: false, reason: "auth" as const };
       const existing = items.find((i) => i.product_id === productId);
       if (existing) {
-        await supabase.from("wishlists").delete().eq("id", existing.id);
+        await mongo.from("wishlists").delete().eq("id", existing.id);
         items = items.filter((i) => i.id !== existing.id);
         emit();
         return { ok: true, added: false };
       }
-      const { data } = await supabase
+      const { data } = await mongo
         .from("wishlists")
         .insert({ user_id: userId, product_id: productId })
         .select("id, product_id, created_at")
@@ -112,7 +112,7 @@ export function useWishlist() {
       if (!userId) return;
       const existing = items.find((i) => i.product_id === productId);
       if (!existing) return;
-      await supabase.from("wishlists").delete().eq("id", existing.id);
+      await mongo.from("wishlists").delete().eq("id", existing.id);
       items = items.filter((i) => i.id !== existing.id);
       emit();
     },

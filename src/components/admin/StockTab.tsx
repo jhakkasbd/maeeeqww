@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { Save, Search, Share2 } from "lucide-react";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables } from "@/integrations/mongodb/types";
 
 type Product = Tables<"products">;
 
@@ -18,7 +18,7 @@ export function StockTab({ onOpenMetaAds }: { onOpenMetaAds: () => void }) {
 
   const fetch = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase.from("products").select("*").order("name");
+    const { data } = await mongo.from("products").select("*").order("name");
     setProducts(data || []);
     setLoading(false);
   }, []);
@@ -49,7 +49,7 @@ export function StockTab({ onOpenMetaAds }: { onOpenMetaAds: () => void }) {
     const totalLeft = Object.values(draft).reduce((s, n) => s + n, 0);
     const catalogDraft = catalogDrafts[p.id];
     setSaveError("");
-    const { error } = await supabase
+    const { error } = await mongo
       .from("products")
       .update({
         ...(drafts[p.id]

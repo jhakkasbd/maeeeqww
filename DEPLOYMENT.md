@@ -1,65 +1,79 @@
-# Separate backend and frontend deployment
+# MongoDB and Firebase deployment
 
-This repository keeps the TanStack frontend at the repository root and runs the email webhook/queue API as an independent Node service in `backend/`.
+The storefront reads and writes application data through the Node API in `backend/`.
+That API verifies Firebase ID tokens and connects to MongoDB. Firebase Authentication
+handles Google, email/password, and phone sign-in. Image and video fields are URL-based;
+host media with your preferred CDN or storage provider and paste the public URL in Admin.
 
 ## Local development
 
-Frontend, from the repository root:
+1. Copy the root `.env.example` to `.env` and set `VITE_BACKEND_URL=http://localhost:8081`
+   plus the Firebase web app values.
+2. Copy `backend/.env.example` to `backend/.env`. Set `MONGODB_URI`, `MONGODB_DB`,
+   `FIREBASE_SERVICE_ACCOUNT_JSON`, `FRONTEND_ORIGINS`, and `ADMIN_FIREBASE_UIDS`.
+   Use a MongoDB replica set (MongoDB Atlas works) because checkout uses transactions
+   to atomically reserve inventory.
+3. Start the API and storefront in separate terminals:
 
-```sh
-npm install
-Copy-Item .env.example .env
-npm run dev
-```
+   ```sh
+   cd backend
+   npm install
+   npm run dev
+   ```
 
-Backend, in another terminal:
+   ```sh
+   npm install
+   npm run dev
+   ```
 
-```sh
-cd backend
-npm install
-Copy-Item .env.example .env
-npm run dev
-```
+The API health check is `http://localhost:8081/health`. Add the Firebase UID of each
+initial administrator to `ADMIN_FIREBASE_UIDS` as a comma-separated list. The API
+creates that user's admin role on sign-in. Keep the MongoDB URI and Firebase service
+account JSON only in the backend environment; do not put either in frontend variables.
 
-Fill `.env` with the Supabase URL and publishable key, the `VITE_FIREBASE_*` values from your Firebase web app config, and `VITE_BACKEND_URL=http://localhost:8081`. Enable Google, Email/Password, and Phone under Firebase Authentication > Sign-in method. Fill `backend/.env` with the Supabase URL, Supabase service-role key, Supabase legacy JWT secret, Firebase Admin service-account JSON, allowed frontend origins, and Lovable API key. Keep secrets out of Git.
+## Firebase Authentication
 
-The backend health check is `http://localhost:8081/health`. The frontend checks this endpoint and shows its animated store-opening screen until the backend reports healthy.
+Enable Google, Email/Password, and Phone providers under Firebase Authentication >
+Sign-in method. Add local and production hostnames to Authorized domains. Firebase
+verification and password-reset emails are sent by Firebase.
 
-## Fly.io backend
+## Fly.io API
 
-Apply the Supabase migrations from the repository before using the catalog controls:
-
-```sh
-supabase link --project-ref <your-project-ref>
-supabase db push
-```
-
-1. Change the placeholder `app` value in `backend/fly.toml` to a unique Fly app name.
-2. From the repository root, create the Fly app and deploy:
+1. Set a unique app name in `backend/fly.toml`, then launch and deploy:
 
    ```sh
    fly launch --config backend/fly.toml --no-deploy
-   fly secrets set --config backend/fly.toml SUPABASE_URL="..." SUPABASE_SERVICE_ROLE_KEY="..." SUPABASE_JWT_SECRET="..." FIREBASE_SERVICE_ACCOUNT_JSON='{"type":"service_account",...}' FRONTEND_ORIGINS="https://<your-vercel-domain>,https://jhakkasbd.com" LOVABLE_API_KEY="..." LOVABLE_SEND_URL="..."
+   fly secrets set --config backend/fly.toml MONGODB_URI="..." MONGODB_DB="jhakkasbrand" ADMIN_FIREBASE_UIDS="firebase-uid" FIREBASE_SERVICE_ACCOUNT_JSON='{"type":"service_account",...}' FRONTEND_ORIGINS="https://<your-vercel-domain>,https://jhakkasbd.com"
    fly deploy --config backend/fly.toml
    ```
 
-3. Configure the Lovable auth webhook to use `https://<your-fly-app>.fly.dev/lovable/email/auth/webhook`. Point the existing Supabase `pg_cron` email queue job at `https://<your-fly-app>.fly.dev/lovable/email/queue/process`; it must keep sending the service-role key as its bearer token. The protected template preview endpoint is `/lovable/email/auth/preview`.
-4. Confirm the service is healthy at `https://<your-fly-app>.fly.dev/health`.
-5. In Admin > Meta Ads & Catalog, set and save the public storefront URL. Add `https://<your-fly-app>.fly.dev/meta/catalog.csv` as a scheduled data source in Meta Commerce Manager. The feed contains only products enabled in the admin catalog and derives availability from inventory. Match the catalog item ID to the product ID used by Pixel events.
+2. Set `VITE_BACKEND_URL` in the frontend deployment to the Fly app origin, without a
+   `/health` suffix. Confirm the API responds at `/health`.
+3. For Telegram order notifications, optionally configure `TELEGRAM_BOT_TOKEN` and
+   `TELEGRAM_CHAT_ID` as backend secrets.
+5. In Admin > Meta Ads & Catalog, set the public storefront URL. Add
+   `https://<your-fly-app>.fly.dev/meta/catalog.csv` as a scheduled data source in Meta
+   Commerce Manager.
 
-`LOVABLE_SEND_URL` may be left unset if the email SDK uses its default endpoint.
+## Meta Conversions API
 
-## Vercel frontend
+Create a Meta system-user access token with the Pixel `ads_management` and
+`business_management` permissions, then set it only in Fly.io:
 
-Import the same GitHub repository into Vercel and leave the project root at the repository root. The included `vercel.json` configures the TanStack/Vite build.
+```sh
+fly secrets set --config backend/fly.toml META_CAPI_ACCESS_TOKEN="..."
+```
 
-Set these project environment variables in Vercel:
+Enable server-side events in Admin > Store Settings and optionally enter a Test Event Code
+for Events Manager diagnostics. Browser Pixel and Conversions API events share event IDs,
+which lets Meta deduplicate matching events. Catalog inclusion and product sets are managed
+in Admin > Meta Ads & Catalog and Admin > Stock Management.
 
-- `SUPABASE_URL`
-- `SUPABASE_PUBLISHABLE_KEY`
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_PUBLISHABLE_KEY`
-- `VITE_BACKEND_URL` — the backend origin, e.g. `https://<your-fly-app>.fly.dev` (no `/health` suffix)
+## Frontend environment
+
+Set these variables in Vercel (or your frontend host):
+
+- `VITE_BACKEND_URL`
 - `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_AUTH_DOMAIN`
 - `VITE_FIREBASE_PROJECT_ID`
@@ -67,15 +81,25 @@ Set these project environment variables in Vercel:
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`
 - `VITE_FIREBASE_APP_ID`
 
-Set `VITE_BACKEND_URL` to the Fly.io backend origin. The frontend authenticates users exclusively with Firebase (Google, email/password, and phone/password). Phone registration first verifies the number with Firebase SMS OTP; the Fly backend stores a scrypt-hashed password and issues a Firebase custom token for phone/password sign-in. Firebase Identity tokens are exchanged by Fly for short-lived Supabase database JWTs, so Supabase Auth is not used as a login provider and existing RLS policies keep working. Supabase still requires the legacy JWT secret for this database-token bridge. Existing Supabase user UUIDs are matched by email/phone to preserve customer records and staff roles. Apply all SQL migrations with `supabase db push` before deploying.
+## Vercel + Fly.io split deployment
 
-In Firebase Authentication, enable Google, Email/Password, and Phone providers; add local and Vercel production hostnames to Authorized domains. Create a Firebase Admin service account and configure its JSON only as the Fly secret `FIREBASE_SERVICE_ACCOUNT_JSON`. Never put Admin credentials, the Supabase service-role key, or JWT secret in Vercel or frontend `.env` files.
+The repository is configured for this split:
 
-Phone-number password recovery currently requires support assistance; email accounts use Firebase password-reset email.
+- Frontend: Vercel, with `VITE_BACKEND_URL=https://jhakkasbd.fly.dev`
+- Backend: Fly.io app `jhakkasbd`, internal port `8080`
 
-Deploy the frontend. The browser talks directly to Supabase; email webhook and queue processing run only on Fly.io.
+Set `FRONTEND_ORIGINS` as a comma-separated list of frontend origins in Fly secrets.
+Vercel preview and production domains can be covered with
+`https://*.vercel.app`, plus the custom domain if you add one:
 
-## Repository layout
+```sh
+fly secrets set --config backend/fly.toml \
+  MONGODB_URI="mongodb+srv://..." \
+  MONGODB_DB="jhakkasbrand" \
+  FIREBASE_PROJECT_ID="jhakkasbd" \
+  MAIN_ADMIN_EMAIL="samyalhasansaif@gmail.com" \
+  FRONTEND_ORIGINS="https://*.vercel.app,https://jhakkasbd.com"
+```
 
-- `src/`: frontend application
-- `backend/`: independent email API and Fly.io container/config
+The application starts with empty MongoDB collections. Add products, categories,
+settings, and staff roles to the new database after deployment.

@@ -5,7 +5,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 
 export const Route = createFileRoute("/notifications")({
   head: () => ({
@@ -51,7 +51,7 @@ function NotificationsPage() {
       return;
     }
     load();
-    const channel = supabase.channel(
+    const channel = mongo.channel(
       `notif-page-${user.id}-${Math.random().toString(36).slice(2, 8)}`,
     );
     channel
@@ -63,7 +63,7 @@ function NotificationsPage() {
       )
       .subscribe();
     return () => {
-      supabase.removeChannel(channel);
+      mongo.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, authLoading]);
@@ -71,7 +71,7 @@ function NotificationsPage() {
   const load = async () => {
     if (!user) return;
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await mongo
       .from("notifications" as never)
       .select("*")
       .eq("user_id", user.id)
@@ -83,12 +83,12 @@ function NotificationsPage() {
 
   const markRead = async (id: string) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase.from("notifications" as never) as any).update({ read: true }).eq("id", id);
+    await (mongo.from("notifications" as never) as any).update({ read: true }).eq("id", id);
     setItems((s) => s.map((n) => (n.id === id ? { ...n, read: true } : n)));
   };
 
   const remove = async (id: string) => {
-    await supabase
+    await mongo
       .from("notifications" as never)
       .delete()
       .eq("id", id);
@@ -98,7 +98,7 @@ function NotificationsPage() {
   const markAllRead = async () => {
     if (!user) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase.from("notifications" as never) as any)
+    await (mongo.from("notifications" as never) as any)
       .update({ read: true })
       .eq("user_id", user.id)
       .eq("read", false);

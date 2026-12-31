@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useAuth } from "@/hooks/use-auth";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables } from "@/integrations/mongodb/types";
 import { Send, X, MessageCircle } from "lucide-react";
 
 type Session = Tables<"chat_sessions">;
@@ -20,10 +20,7 @@ export function SupportChatTab() {
 
   const loadSessions = useCallback(async () => {
     setLoading(true);
-    let q = supabase
-      .from("chat_sessions")
-      .select("*")
-      .order("last_message_at", { ascending: false });
+    let q = mongo.from("chat_sessions").select("*").order("last_message_at", { ascending: false });
     if (filter !== "all") q = q.eq("status", filter);
     const { data } = await q;
     setSessions(data ?? []);
@@ -36,7 +33,7 @@ export function SupportChatTab() {
 
   // Realtime: refresh session list on any change
   useEffect(() => {
-    const ch = supabase
+    const ch = mongo
       .channel("admin-chat-sessions")
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_sessions" }, () => {
         loadSessions();
@@ -46,7 +43,7 @@ export function SupportChatTab() {
       })
       .subscribe();
     return () => {
-      supabase.removeChannel(ch);
+      mongo.removeChannel(ch);
     };
   }, [loadSessions]);
 
@@ -58,7 +55,7 @@ export function SupportChatTab() {
     }
     let cancelled = false;
     (async () => {
-      const { data } = await supabase
+      const { data } = await mongo
         .from("chat_messages")
         .select("*")
         .eq("session_id", activeId)
@@ -66,7 +63,7 @@ export function SupportChatTab() {
       if (!cancelled) setMessages(data ?? []);
     })();
 
-    const ch = supabase
+    const ch = mongo
       .channel(`admin-chat-${activeId}`)
       .on(
         "postgres_changes",
@@ -88,7 +85,7 @@ export function SupportChatTab() {
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(ch);
+      mongo.removeChannel(ch);
     };
   }, [activeId]);
 
@@ -102,7 +99,7 @@ export function SupportChatTab() {
     const text = input.trim();
     if (!text || !activeId || !user) return;
     setSending(true);
-    const { error } = await supabase.from("chat_messages").insert({
+    const { error } = await mongo.from("chat_messages").insert({
       session_id: activeId,
       sender_role: "admin",
       sender_user_id: user.id,
@@ -117,7 +114,7 @@ export function SupportChatTab() {
     if (!activeId) return;
     if (!confirm("Close this chat? Customer won't be able to reply until they start a new one."))
       return;
-    const { error } = await supabase
+    const { error } = await mongo
       .from("chat_sessions")
       .update({ status: "closed" })
       .eq("id", activeId);

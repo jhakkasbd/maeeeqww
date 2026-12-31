@@ -23,6 +23,7 @@ import { SearchOverlay } from "@/components/SearchOverlay";
 import { NotificationPill } from "@/components/NotificationPill";
 import { FlashSaleBanner } from "@/components/FlashSaleBanner";
 import { BackButton } from "@/components/BackButton";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export function Navbar({ showMarquee = false }: { showMarquee?: boolean } = {}) {
   const { user } = useAuth();
@@ -122,18 +123,17 @@ export function Navbar({ showMarquee = false }: { showMarquee?: boolean } = {}) 
               </button>
             </div>
 
-            {/* CENTER: Brand wordmark — Jayagiri Sans (chunky display) */}
+            {/* CENTER: Brand wordmark */}
             <Link
               to="/"
               aria-label={brandName}
               className="px-2 md:px-3 flex items-center md:absolute md:left-1/2 md:-translate-x-1/2"
             >
-              <span
-                className="text-bone text-[24px] md:text-[30px] leading-none tracking-[0.04em] uppercase"
-                style={{ fontFamily: "var(--font-family-brand)", fontWeight: 400 }}
-              >
-                {brandName}
-              </span>
+              <BrandLogo
+                compact
+                variant={theme}
+                className="h-9 md:h-12 w-auto"
+              />
             </Link>
 
             {/* RIGHT: Search + Theme + Wishlist */}
@@ -280,7 +280,7 @@ export function Navbar({ showMarquee = false }: { showMarquee?: boolean } = {}) 
               <X size={22} strokeWidth={2.2} />
             </button>
 
-            {/* Centered brand — Jayagiri Sans (chunky display) */}
+            {/* Centered brand */}
             <div className="flex items-center justify-center mb-3 md:mb-4">
               <Link
                 to="/"
@@ -288,12 +288,11 @@ export function Navbar({ showMarquee = false }: { showMarquee?: boolean } = {}) 
                 aria-label={brandName}
                 className="flex items-center"
               >
-                <span
-                  className="text-bone text-[36px] md:text-[52px] leading-none tracking-[0.04em] uppercase"
-                  style={{ fontFamily: "var(--font-family-brand)", fontWeight: 400 }}
-                >
-                  {brandName}
-                </span>
+                <BrandLogo
+                  compact
+                  variant={theme}
+                  className="h-12 md:h-16 w-auto"
+                />
               </Link>
             </div>
 

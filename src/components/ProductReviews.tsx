@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Star, Send, MessageSquare } from "lucide-react";
 
@@ -47,7 +47,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
         setName("");
         return;
       }
-      const { data: profile } = await supabase
+      const { data: profile } = await mongo
         .from("profiles")
         .select("full_name")
         .eq("user_id", user.id)
@@ -56,7 +56,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
         setName(profile.full_name);
         return;
       }
-      const { data: order } = await supabase
+      const { data: order } = await mongo
         .from("orders")
         .select("customer_name")
         .eq("user_id", user.id)
@@ -81,7 +81,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
         return;
       }
       setCheckingPurchase(true);
-      const { data } = await supabase.from("orders").select("items, status").eq("user_id", user.id);
+      const { data } = await mongo.from("orders").select("items, status").eq("user_id", user.id);
       const purchased = (data || []).some((o: { items: unknown; status: string }) => {
         if (o.status === "cancelled") return false;
         const items = Array.isArray(o.items) ? o.items : [];
@@ -95,7 +95,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
 
   const load = async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await mongo
       .from("product_reviews_public" as never)
       .select("id, product_id, rating, title, comment, customer_name, created_at")
       .eq("product_id", productId)
@@ -108,7 +108,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
 
     if (reviewList.length > 0) {
       const ids = reviewList.map((r) => r.id);
-      const { data: rep } = await supabase
+      const { data: rep } = await mongo
         .from("review_replies")
         .select("id, review_id, reply, created_at")
         .in("review_id", ids);
@@ -132,7 +132,7 @@ export function ProductReviews({ productId }: ProductReviewsProps) {
     e.preventDefault();
     if (!user || !comment.trim() || !name.trim()) return;
     setSubmitting(true);
-    await supabase.from("product_reviews").insert({
+    await mongo.from("product_reviews").insert({
       product_id: productId,
       user_id: user.id,
       customer_name: name.trim(),

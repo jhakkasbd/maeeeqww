@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { Plus, Pencil, Trash2, Save, X, Star, StarOff } from "lucide-react";
 import { invalidateCategories } from "@/hooks/use-categories";
 
@@ -28,7 +28,7 @@ export function CategoriesTab() {
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await mongo
       .from("categories" as never)
       .select("*")
       .order("sort_order")
@@ -45,14 +45,14 @@ export function CategoriesTab() {
     if (!editing?.name) return;
     const slug = editing.slug?.trim() || slugify(editing.name);
     if (isNew) {
-      await supabase.from("categories" as never).insert({
+      await mongo.from("categories" as never).insert({
         name: editing.name.trim(),
         slug,
         featured: editing.featured ?? false,
         sort_order: editing.sort_order ?? 0,
       } as never);
     } else if (editing.id) {
-      await supabase
+      await mongo
         .from("categories" as never)
         .update({
           name: editing.name.trim(),
@@ -69,7 +69,7 @@ export function CategoriesTab() {
   };
 
   const toggleFeatured = async (c: Category) => {
-    await supabase
+    await mongo
       .from("categories" as never)
       .update({ featured: !c.featured } as never)
       .eq("id", c.id);
@@ -79,7 +79,7 @@ export function CategoriesTab() {
 
   const remove = async (id: string) => {
     if (!confirm("Delete this category?")) return;
-    await supabase
+    await mongo
       .from("categories" as never)
       .delete()
       .eq("id", id);

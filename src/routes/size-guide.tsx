@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useSiteSettings, getSetting } from "@/hooks/use-site-settings";
 import { Ruler } from "lucide-react";
 
@@ -41,7 +41,7 @@ function SizeGuidePage() {
   );
 
   useEffect(() => {
-    supabase
+    mongo
       .from("size_charts" as never)
       .select("*")
       .eq("active", true)

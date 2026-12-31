@@ -9,158 +9,171 @@
   inset: 0;
   z-index: 9999;
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 2rem;
+  place-items: center;
   overflow: hidden;
-  background: #101010;
-  color: #f5f0e8;
+  background: #000;
 }
 
-.store-shutter {
+.store-loading-orbit {
   position: relative;
-  width: min(80vw, 22rem);
-  height: 15rem;
-  overflow: hidden;
-  border: 1px solid rgb(245 240 232 / 18%);
-  background: #191919;
+  width: clamp(19rem, 56vw, 34rem);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
 }
 
-.store-shutter-panel {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  bottom: 0;
-  width: 50%;
-  background: repeating-linear-gradient(
-    to bottom,
-    #262626 0,
-    #262626 15px,
-    #151515 16px,
-    #151515 20px
-  );
-  animation: store-shutter 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+.store-loading-medallion {
+  position: relative;
+  width: 88%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #000;
+  border: clamp(2px, 0.35vw, 5px) solid rgb(255 255 255 / 8%);
+  box-shadow:
+    0 0 28px rgb(255 255 255 / 6%),
+    0 24px 60px rgb(0 0 0 / 70%);
+  animation: store-loading-medallion 3.2s ease-in-out infinite;
 }
 
-.store-shutter-panel-left {
-  left: 0;
-  border-right: 1px solid #f5a623;
-  transform-origin: left center;
-}
-
-.store-shutter-panel-right {
-  right: 0;
-  border-left: 1px solid #f5a623;
-  transform-origin: right center;
-}
-
-.store-shutter-content {
+.store-loading-ring {
   position: absolute;
   inset: 0;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 1rem;
-  color: #f5a623;
+  border-radius: 50%;
+  pointer-events: none;
 }
 
-.store-bag-wrap {
-  position: relative;
-  animation: store-bag-swing 1.8s ease-in-out infinite;
+.store-loading-ring-outer {
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-top-color: rgb(255 255 255 / 82%);
+  border-right-color: rgb(184 154 103 / 48%);
+  animation: store-loading-spin 2.8s linear infinite;
+  box-shadow:
+    0 -2px 10px rgb(255 255 255 / 12%);
 }
 
-.store-bag-dot {
+.store-loading-ring-inner {
+  inset: 5.5%;
+  border: 1px dashed rgb(255 255 255 / 16%);
+  border-left-color: rgb(255 255 255 / 62%);
+  animation: store-loading-spin-reverse 4.6s linear infinite;
+}
+
+.store-loading-orb {
   position: absolute;
-  right: -7px;
-  top: -5px;
-  width: 9px;
-  height: 9px;
-  border-radius: 999px;
-  background: #f5a623;
-  box-shadow: 0 0 14px rgb(245 166 35 / 80%);
+  width: clamp(5px, 0.8vw, 9px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 8px #fff,
+    0 0 18px rgb(255 255 255 / 70%);
+  transform-origin: center;
 }
 
-.store-brand {
-  font-family: var(--font-family-brand);
-  font-size: 1.25rem;
-  letter-spacing: 0.2em;
+.store-loading-orb-one {
+  top: 1.5%;
+  left: 50%;
+  animation: store-loading-orb-one 2.8s linear infinite;
 }
 
-.store-connection-message {
-  display: grid;
-  justify-items: center;
-  gap: 0.55rem;
-  text-align: center;
+.store-loading-orb-two {
+  right: 5%;
+  bottom: 18%;
+  background: #d4b77d;
+  animation: store-loading-orb-two 3.6s linear infinite;
 }
 
-.store-connection-message p {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  font-family: var(--font-family-display);
-  font-size: 1rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+.store-loading-orb-three {
+  left: 10%;
+  top: 24%;
+  width: clamp(3px, 0.55vw, 6px);
+  animation: store-loading-orb-three 4.2s linear infinite;
 }
 
-.store-connection-message > span:last-child {
-  max-width: 22rem;
-  padding: 0 1rem;
-  color: rgb(245 240 232 / 62%);
-  font-size: 0.8rem;
+.store-loading-logo {
+  width: 82%;
+  height: 44%;
+  filter: sepia(10%) saturate(120%) drop-shadow(0 5px 4px rgb(69 44 20 / 35%));
+  animation: store-loading-logo 2.4s ease-in-out infinite;
 }
 
-.store-connection-indicator {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #f5a623;
-  animation: store-indicator 1s ease-in-out infinite;
+.store-loading-star,
+.store-loading-spark {
+  position: absolute;
+  color: #fff5d5;
+  text-shadow:
+    0 0 7px #fff,
+    0 0 18px #efd69b;
+  animation: store-loading-spark 1.8s ease-in-out infinite;
 }
 
-@keyframes store-shutter {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(var(--shutter-shift));
-  }
+.store-loading-star-top {
+  top: -5.5%;
+  left: 50%;
+  font-size: clamp(2rem, 5vw, 4.25rem);
+  transform: translateX(-50%);
 }
 
-.store-shutter-panel-left {
-  --shutter-shift: -82%;
+.store-loading-spark-one {
+  left: 24%;
+  bottom: 22%;
+  font-size: clamp(0.9rem, 2vw, 1.5rem);
 }
 
-.store-shutter-panel-right {
-  --shutter-shift: 82%;
+.store-loading-spark-two {
+  right: 19%;
+  top: 28%;
+  font-size: clamp(0.7rem, 1.6vw, 1.2rem);
+  animation-delay: 0.65s;
 }
 
-@keyframes store-bag-swing {
+@keyframes store-loading-medallion {
   0%,
-  100% {
-    transform: rotate(-7deg) translateY(0);
-  }
-  50% {
-    transform: rotate(7deg) translateY(-4px);
-  }
+  100% { transform: scale(0.96) translateY(2px); }
+  50% { transform: scale(1) translateY(-4px); }
 }
 
-@keyframes store-indicator {
+@keyframes store-loading-logo {
   0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.8);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.15);
-  }
+  100% { transform: scale(0.985); }
+  50% { transform: scale(1.015); }
+}
+
+@keyframes store-loading-spark {
+  0%,
+  100% { opacity: 0.45; transform: scale(0.75) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.18) rotate(12deg); }
+}
+
+@keyframes store-loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes store-loading-spin-reverse {
+  to { transform: rotate(-360deg); }
+}
+
+@keyframes store-loading-orb-one {
+  to { transform: rotate(360deg) translateX(7.5rem) rotate(-360deg); }
+}
+
+@keyframes store-loading-orb-two {
+  to { transform: rotate(-360deg) translateX(5.5rem) rotate(360deg); }
+}
+
+@keyframes store-loading-orb-three {
+  to { transform: rotate(360deg) translateX(4.8rem) rotate(-360deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .store-shutter-panel,
-  .store-bag-wrap,
-  .store-connection-indicator {
+  .store-loading-medallion,
+  .store-loading-logo,
+  .store-loading-star,
+  .store-loading-spark,
+  .store-loading-ring,
+  .store-loading-orb {
     animation-duration: 6s;
   }
 }
@@ -827,7 +840,8 @@
   .font-brand {
     font-family: var(--font-family-brand);
     font-weight: 400;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.01em;
+    font-synthesis: none;
   }
 
   /* Big stylized JHAKKAS wordmark — Bagel Fat One bold rounded display.

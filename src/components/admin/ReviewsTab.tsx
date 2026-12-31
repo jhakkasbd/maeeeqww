@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Check, Trash2, Star, MessageSquare, Send } from "lucide-react";
 
@@ -45,9 +45,9 @@ export function ReviewsTab() {
   const load = useCallback(async () => {
     setLoading(true);
     const [{ data: rev }, { data: rep }, { data: prods }] = await Promise.all([
-      supabase.from("product_reviews").select("*").order("created_at", { ascending: false }),
-      supabase.from("review_replies").select("*"),
-      supabase.from("products").select("id, name"),
+      mongo.from("product_reviews").select("*").order("created_at", { ascending: false }),
+      mongo.from("review_replies").select("*"),
+      mongo.from("products").select("id, name"),
     ]);
     setReviews((rev as ReviewRow[]) || []);
     const r: Record<string, ReplyRow> = {};
@@ -72,7 +72,7 @@ export function ReviewsTab() {
 
   const approve = async (id: string) => {
     setBusy(id);
-    await supabase.from("product_reviews").update({ approved: true }).eq("id", id);
+    await mongo.from("product_reviews").update({ approved: true }).eq("id", id);
     setBusy(null);
     load();
   };
@@ -80,7 +80,7 @@ export function ReviewsTab() {
   const remove = async (id: string) => {
     if (!confirm("Delete this review?")) return;
     setBusy(id);
-    await supabase.from("product_reviews").delete().eq("id", id);
+    await mongo.from("product_reviews").delete().eq("id", id);
     setBusy(null);
     load();
   };
@@ -91,9 +91,9 @@ export function ReviewsTab() {
     setBusy(reviewId);
     const existing = replies[reviewId];
     if (existing) {
-      await supabase.from("review_replies").update({ reply: text }).eq("id", existing.id);
+      await mongo.from("review_replies").update({ reply: text }).eq("id", existing.id);
     } else {
-      await supabase.from("review_replies").insert({
+      await mongo.from("review_replies").insert({
         review_id: reviewId,
         admin_user_id: user.id,
         reply: text,
@@ -106,7 +106,7 @@ export function ReviewsTab() {
 
   const removeReply = async (replyId: string) => {
     if (!confirm("Delete this reply?")) return;
-    await supabase.from("review_replies").delete().eq("id", replyId);
+    await mongo.from("review_replies").delete().eq("id", replyId);
     load();
   };
 
@@ -116,7 +116,7 @@ export function ReviewsTab() {
       return;
     }
     setPostingFake(true);
-    const { error } = await supabase.from("product_reviews").insert({
+    const { error } = await mongo.from("product_reviews").insert({
       product_id: fake.product_id,
       user_id: null,
       customer_name: fake.customer_name.trim(),

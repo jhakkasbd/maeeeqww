@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { Zap, X } from "lucide-react";
 
 interface FlashSale {
@@ -23,7 +23,7 @@ export function FlashSaleBanner() {
 
   useEffect(() => {
     const load = async () => {
-      const { data } = await supabase
+      const { data } = await mongo
         .from("flash_sales" as never)
         .select("*")
         .eq("active", true)

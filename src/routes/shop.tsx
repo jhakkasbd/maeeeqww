@@ -2,10 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ProductCard } from "@/components/ProductCard";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { Grid2X2, Search, SlidersHorizontal, X } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables } from "@/integrations/mongodb/types";
 import { useCategories } from "@/hooks/use-categories";
 
 export const Route = createFileRoute("/shop")({
@@ -48,7 +48,7 @@ function ShopPage() {
   }, []);
 
   useEffect(() => {
-    supabase
+    mongo
       .from("products")
       .select("*")
       .eq("in_stock", true)

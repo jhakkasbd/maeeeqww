@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/use-auth";
 import { useAdmin } from "@/hooks/use-admin";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useState, useEffect, useCallback } from "react";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables } from "@/integrations/mongodb/types";
 import { invalidateSiteSettings } from "@/hooks/use-site-settings";
 import { MultiImageUpload } from "@/components/MultiImageUpload";
 import { ImageUpload } from "@/components/ImageUpload";
@@ -17,6 +17,7 @@ import { SupportChatTab } from "@/components/admin/SupportChatTab";
 import { CategoriesTab } from "@/components/admin/CategoriesTab";
 import { SizeGuideTab } from "@/components/admin/SizeGuideTab";
 import { invalidateCategories, useCategories } from "@/hooks/use-categories";
+import { BrandLogo } from "@/components/BrandLogo";
 import { getOrderItems } from "@/lib/order-items";
 import {
   Package,
@@ -138,8 +139,8 @@ function AdminPage() {
       {/* ===== Desktop Sidebar ===== */}
       <aside className="w-72 bg-black text-white min-h-screen p-7 hidden md:flex md:flex-col fixed left-0 top-0 bottom-0 z-40 overflow-y-auto">
         <div className="mb-10">
-          <Link to="/" className="font-serif text-2xl tracking-[0.14em] block">
-            JHAKKAS
+          <Link to="/" className="block" aria-label="Jhakkas homepage">
+            <BrandLogo compact variant="dark" className="h-12 w-auto" />
           </Link>
           <p className="text-[10px] tracking-[0.3em] uppercase text-gold/80 mt-1">
             {isAdmin ? "Admin Panel" : "Moderator Panel"}
@@ -195,7 +196,7 @@ function AdminPage() {
           <Menu size={20} strokeWidth={1.6} />
         </button>
         <div className="text-center">
-          <p className="font-serif text-base tracking-[0.14em]">JHAKKAS</p>
+          <BrandLogo compact variant="dark" className="h-9 w-auto mx-auto" />
           <p className="text-[8px] tracking-[0.3em] uppercase text-gold/80">{activeLabel}</p>
         </div>
         <Link to="/" aria-label="Back to home" className="text-gold">
@@ -210,7 +211,7 @@ function AdminPage() {
           <aside className="relative w-[78%] max-w-xs bg-black text-white p-7 flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between mb-10">
               <div>
-                <p className="font-serif text-xl tracking-[0.14em]">JHAKKAS</p>
+                <BrandLogo compact variant="dark" className="h-10 w-auto" />
                 <p className="text-[10px] tracking-[0.3em] uppercase text-gold/80 mt-1">
                   {isAdmin ? "Admin Panel" : "Moderator Panel"}
                 </p>
@@ -304,12 +305,12 @@ function DashboardTab({ onNavigate }: { onNavigate: (tab: string) => void }) {
     (async () => {
       setLoading(true);
       const [productsRes, ordersRes, profilesRes] = await Promise.all([
-        supabase.from("products").select("id", { count: "exact", head: true }),
-        supabase
+        mongo.from("products").select("id", { count: "exact", head: true }),
+        mongo
           .from("orders")
           .select("id, total, status, created_at, customer_name")
           .order("created_at", { ascending: false }),
-        supabase.from("profiles").select("id", { count: "exact", head: true }),
+        mongo.from("profiles").select("id", { count: "exact", head: true }),
       ]);
 
       const orders = (ordersRes.data || []) as DashboardOrder[];
@@ -588,17 +589,26 @@ function DashboardTab({ onNavigate }: { onNavigate: (tab: string) => void }) {
 function ProductsTab() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [saveSuccess, setSaveSuccess] = useState("");
   const [editingProduct, setEditingProduct] = useState<Partial<Product> | null>(null);
   const [isNew, setIsNew] = useState(false);
   const { categories: dbCategories } = useCategories();
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    setSaveError("");
+    const { data, error } = await mongo
       .from("products")
       .select("*")
       .order("sort_order")
       .order("created_at", { ascending: false });
+    if (error) {
+      setSaveError(
+        "Could not connect to MongoDB. Product changes cannot be saved until backend database access is restored.",
+      );
+    }
     setProducts(data || []);
     setLoading(false);
   }, []);
@@ -608,7 +618,13 @@ function ProductsTab() {
   }, [fetchProducts]);
 
   const handleSave = async () => {
-    if (!editingProduct?.name || !editingProduct?.slug) return;
+    if (!editingProduct?.name || !editingProduct?.slug) {
+      setSaveError("Product name and slug are required.");
+      return;
+    }
+    setSaving(true);
+    setSaveError("");
+    setSaveSuccess("");
     const sizes = editingProduct.sizes || [];
     const colors = editingProduct.colors || [];
 
@@ -634,7 +650,7 @@ function ProductsTab() {
     const mainImage = images[0] || editingProduct.image_url || null;
 
     if (isNew) {
-      await supabase.from("products").insert({
+      const { error } = await mongo.from("products").insert({
         name: editingProduct.name!,
         slug: editingProduct.slug!,
         description: editingProduct.description || "",
@@ -651,10 +667,18 @@ function ProductsTab() {
         featured: editingProduct.featured ?? false,
         size_stock: sizeStock,
         variant_stock: variantStock,
+        meta_catalog_enabled: editingProduct.meta_catalog_enabled ?? false,
+        meta_catalog_set: editingProduct.meta_catalog_set || editingProduct.category || "",
       });
+      if (error) {
+        setSaving(false);
+        setSaveError(error.message || "Could not add the product. Check backend and MongoDB connection.");
+        return;
+      }
+      setSaveSuccess("Product added successfully.");
     } else {
       const { id, created_at, updated_at, ...rest } = editingProduct as Product;
-      await supabase
+      const { error } = await mongo
         .from("products")
         .update({
           ...rest,
@@ -664,15 +688,22 @@ function ProductsTab() {
           variant_stock: variantStock,
         })
         .eq("id", id);
+      if (error) {
+        setSaving(false);
+        setSaveError(error.message || "Could not update the product.");
+        return;
+      }
+      setSaveSuccess("Product updated successfully.");
     }
+    setSaving(false);
     setEditingProduct(null);
     setIsNew(false);
-    fetchProducts();
+    await fetchProducts();
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this product?")) return;
-    await supabase.from("products").delete().eq("id", id);
+    await mongo.from("products").delete().eq("id", id);
     fetchProducts();
   };
 
@@ -693,6 +724,16 @@ function ProductsTab() {
             <X size={20} />
           </button>
         </div>
+        {saveError && (
+          <p role="alert" className="mb-4 max-w-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {saveError}
+          </p>
+        )}
+        {saveSuccess && (
+          <p role="status" className="mb-4 max-w-2xl border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-600">
+            {saveSuccess}
+          </p>
+        )}
         <div className="bg-card border border-border p-6 space-y-4 max-w-2xl">
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -942,9 +983,10 @@ function ProductsTab() {
           <div className="flex gap-3 pt-4">
             <button
               onClick={handleSave}
-              className="flex items-center gap-2 px-8 py-3 bg-primary text-primary-foreground text-xs letter-wide hover:bg-gold hover:text-primary transition-colors"
+              disabled={saving}
+              className="flex items-center gap-2 px-8 py-3 bg-primary text-primary-foreground text-xs letter-wide hover:bg-gold hover:text-primary transition-colors disabled:opacity-50"
             >
-              <Save size={14} /> Save Product
+              <Save size={14} /> {saving ? "Saving..." : "Save Product"}
             </button>
             <button
               onClick={() => {
@@ -981,6 +1023,16 @@ function ProductsTab() {
           <Plus size={14} /> Add Product
         </button>
       </div>
+      {saveError && (
+        <p role="alert" className="mb-4 border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {saveError}
+        </p>
+      )}
+      {saveSuccess && (
+        <p role="status" className="mb-4 border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-600">
+          {saveSuccess}
+        </p>
+      )}
 
       {loading ? (
         <div className="flex justify-center py-20">
@@ -1113,7 +1165,7 @@ function OrdersTab() {
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await mongo
       .from("orders")
       .select("*")
       .order("created_at", { ascending: false });
@@ -1126,13 +1178,13 @@ function OrdersTab() {
   }, [fetchOrders]);
 
   const updateStatus = async (id: string, status: string) => {
-    await supabase.from("orders").update({ status }).eq("id", id);
+    await mongo.from("orders").update({ status }).eq("id", id);
     fetchOrders();
   };
 
   const deleteOrder = async (id: string) => {
     if (!confirm("Permanently delete this order? This cannot be undone.")) return;
-    await supabase.from("orders").delete().eq("id", id);
+    await mongo.from("orders").delete().eq("id", id);
     fetchOrders();
   };
 
@@ -1314,7 +1366,7 @@ type CustomerOrder = {
   total: number;
   status: string;
   created_at: string;
-  items: import("@/integrations/supabase/types").Json;
+  items: import("@/integrations/mongodb/types").Json;
   shipping_address: string;
   payment_method: string;
 };
@@ -1342,8 +1394,8 @@ function CustomersTab() {
     (async () => {
       setLoading(true);
       const [profilesRes, ordersRes] = await Promise.all([
-        supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-        supabase
+        mongo.from("profiles").select("*").order("created_at", { ascending: false }),
+        mongo
           .from("orders")
           .select(
             "id, user_id, customer_name, customer_phone, customer_email, shipping_address, total, status, created_at, items, payment_method",
@@ -1595,7 +1647,7 @@ function CouponsTab() {
 
   const fetchCoupons = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await mongo
       .from("coupons")
       .select("*")
       .order("created_at", { ascending: false });
@@ -1612,7 +1664,7 @@ function CouponsTab() {
     const normalizedCode = editing.code.trim().toUpperCase();
     if (!normalizedCode) return;
     if (isNew) {
-      await supabase.from("coupons").insert({
+      await mongo.from("coupons").insert({
         code: normalizedCode,
         discount_type: editing.discount_type || "percentage",
         discount_value: editing.discount_value || 0,
@@ -1623,7 +1675,7 @@ function CouponsTab() {
       });
     } else {
       const { id, created_at, updated_at, times_used, ...rest } = editing as Coupon;
-      await supabase
+      await mongo
         .from("coupons")
         .update({ ...rest, code: normalizedCode })
         .eq("id", id);
@@ -1635,7 +1687,7 @@ function CouponsTab() {
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this coupon?")) return;
-    await supabase.from("coupons").delete().eq("id", id);
+    await mongo.from("coupons").delete().eq("id", id);
     fetchCoupons();
   };
 
@@ -1957,6 +2009,7 @@ function SettingsTab() {
     low_stock_threshold: "5",
     meta_pixel_enabled: "false",
     meta_pixel_id: "",
+    meta_capi_enabled: "false",
   };
   const [settings, setSettings] = useState<Record<string, string>>(defaults);
   const [loading, setLoading] = useState(true);
@@ -1965,7 +2018,7 @@ function SettingsTab() {
   const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
-    supabase
+    mongo
       .from("site_settings")
       .select("key, value")
       .then(({ data }) => {
@@ -1986,7 +2039,7 @@ function SettingsTab() {
     setSaveError("");
     try {
       const rows = Object.entries(settings).map(([key, value]) => ({ key, value }));
-      const { error } = await supabase.from("site_settings").upsert(rows, { onConflict: "key" });
+      const { error } = await mongo.from("site_settings").upsert(rows, { onConflict: "key" });
       if (error) throw error;
       invalidateSiteSettings();
       setSaved(true);
@@ -2040,11 +2093,25 @@ function SettingsTab() {
             onChange={(value) => update("meta_pixel_id", value.replace(/\D/g, ""))}
             placeholder="Example: 123456789012345"
           />
+          <div>
+            <label className="text-[10px] tracking-[0.2em] uppercase text-muted-foreground font-light mb-2 block">
+              Server-side Events (Conversions API)
+            </label>
+            <select
+              value={settings.meta_capi_enabled}
+              onChange={(e) => update("meta_capi_enabled", e.target.value)}
+              className="w-full px-3.5 py-3 border border-border/70 text-sm bg-background focus:outline-none focus:border-gold transition-colors"
+            >
+              <option value="false">Disabled</option>
+              <option value="true">Enabled</option>
+            </select>
+          </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
             Add the Pixel ID from Meta Events Manager, then save. Tracking starts only after a
             visitor allows advertising cookies. Events include PageView, ViewContent, AddToCart,
             InitiateCheckout, and Purchase. Manage catalog products and the scheduled feed in the
             Meta Ads & Catalog tab. Never enter an access token here.
+            Conversions API needs <code>META_CAPI_ACCESS_TOKEN</code> in Fly.io secrets.
           </p>
         </SettingCard>
 
@@ -2376,7 +2443,7 @@ function AppearanceTab() {
     home_video_url: "",
     home_video_poster: "",
     home_video_title: "Watch the drop",
-    home_video_description: "A sample reel — the new film for the Jhakkas Family.",
+    home_video_description: "",
     // About
     about_eyebrow: "Our Story",
     about_title: "About Jhakkas",
@@ -2419,7 +2486,7 @@ function AppearanceTab() {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    supabase
+    mongo
       .from("site_settings")
       .select("key, value")
       .then(({ data }) => {
@@ -2438,7 +2505,7 @@ function AppearanceTab() {
   const handleSave = async () => {
     setSaving(true);
     const rows = Object.entries(settings).map(([key, value]) => ({ key, value }));
-    await supabase.from("site_settings").upsert(rows, { onConflict: "key" });
+    await mongo.from("site_settings").upsert(rows, { onConflict: "key" });
     invalidateSiteSettings();
     setSaving(false);
     setSaved(true);
@@ -3122,11 +3189,11 @@ function RolesTab() {
   const load = useCallback(async () => {
     setLoading(true);
     const [profilesRes, rolesRes] = await Promise.all([
-      supabase
+      mongo
         .from("profiles")
         .select("user_id, full_name, email, phone")
         .order("created_at", { ascending: false }),
-      supabase.from("user_roles").select("user_id, role"),
+      mongo.from("user_roles").select("user_id, role"),
     ]);
     const profiles = profilesRes.data || [];
     const roles = rolesRes.data || [];
@@ -3160,7 +3227,7 @@ function RolesTab() {
 
   const assignRole = async (userId: string, role: "admin" | "moderator") => {
     setBusy(userId + ":" + role);
-    const { error } = await supabase.from("user_roles").insert({ user_id: userId, role });
+    const { error } = await mongo.from("user_roles").insert({ user_id: userId, role });
     setBusy(null);
     if (error) {
       alert("Failed to assign role: " + error.message);
@@ -3177,7 +3244,7 @@ function RolesTab() {
       if (!confirm(`Remove ${role} role from this user?`)) return;
     }
     setBusy(userId + ":-" + role);
-    const { error } = await supabase
+    const { error } = await mongo
       .from("user_roles")
       .delete()
       .eq("user_id", userId)
@@ -3248,7 +3315,9 @@ function RolesTab() {
                 <div className="flex flex-wrap gap-2">
                   {r.roles.map((role) => {
                     const isOwnerRow = r.roles.includes("owner");
-                    const locked = isOwnerRow; // owner & all their roles are locked
+                    const isMainAdmin =
+                      r.email?.trim().toLowerCase() === "samyalhasansaif@gmail.com";
+                    const locked = isOwnerRow || isMainAdmin;
                     return (
                       <span
                         key={role}

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { Plus, Pencil, Trash2, Save, X } from "lucide-react";
 
 interface SizeChart {
@@ -31,7 +31,7 @@ export function SizeGuideTab() {
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data } = await mongo
       .from("size_charts" as never)
       .select("*")
       .order("sort_order")
@@ -56,9 +56,9 @@ export function SizeGuideTab() {
       active: editing.active ?? true,
     };
     if (isNew) {
-      await supabase.from("size_charts" as never).insert(payload as never);
+      await mongo.from("size_charts" as never).insert(payload as never);
     } else if (editing.id) {
-      await supabase
+      await mongo
         .from("size_charts" as never)
         .update(payload as never)
         .eq("id", editing.id);
@@ -70,7 +70,7 @@ export function SizeGuideTab() {
 
   const remove = async (id: string) => {
     if (!confirm("Delete this size chart?")) return;
-    await supabase
+    await mongo
       .from("size_charts" as never)
       .delete()
       .eq("id", id);

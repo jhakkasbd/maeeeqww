@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 
 interface FlashSaleProduct {
   product_id: string;
@@ -14,7 +14,7 @@ export function useFlashSalePrices() {
     let cancelled = false;
     const load = async () => {
       const nowIso = new Date().toISOString();
-      const { data: sales } = await supabase
+      const { data: sales } = await mongo
         .from("flash_sales" as never)
         .select("id, starts_at, ends_at, active")
         .eq("active", true)
@@ -25,7 +25,7 @@ export function useFlashSalePrices() {
         if (!cancelled) setMap({});
         return;
       }
-      const { data: links } = await supabase
+      const { data: links } = await mongo
         .from("flash_sale_products" as never)
         .select("product_id, sale_price")
         .in("flash_sale_id", ids);

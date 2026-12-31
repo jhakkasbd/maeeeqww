@@ -1,4 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
+import { getMongoDatabase } from "../lib/mongo";
+import type { Document } from "mongodb";
 
 type CatalogProduct = {
   id: string;
@@ -33,34 +34,20 @@ function stockCount(product: CatalogProduct) {
 }
 
 export async function handleMetaCatalog(): Promise<Response> {
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !supabaseServiceKey) {
-    console.error("Meta catalog feed requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY");
-    return Response.json({ error: "Catalog feed is not configured" }, { status: 503 });
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseServiceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  const [{ data: products, error: productsError }, { data: storeSetting, error: settingError }] =
-    await Promise.all([
-      supabase
-        .from("products")
-        .select(
-          "id,name,description,price,category,slug,image_url,images,in_stock,size_stock,variant_stock,meta_catalog_enabled,meta_catalog_set",
-        )
-        .eq("meta_catalog_enabled", true)
-        .order("name"),
-      supabase
-        .from("site_settings")
-        .select("value")
-        .eq("key", "meta_catalog_store_url")
-        .maybeSingle(),
+  let products: CatalogProduct[];
+  let storeSetting: Document | null;
+  try {
+    const db = await getMongoDatabase();
+    [products, storeSetting] = await Promise.all([
+      db
+        .collection<CatalogProduct>("products")
+        .find({ meta_catalog_enabled: true })
+        .sort({ name: 1 })
+        .toArray(),
+      db.collection("site_settings").findOne({ key: "meta_catalog_store_url" }),
     ]);
-
-  if (productsError || settingError) {
-    console.error("Failed to load Meta catalog feed data", productsError ?? settingError);
+  } catch (error) {
+    console.error("Failed to load Meta catalog feed data", error);
     return Response.json({ error: "Could not load catalog data" }, { status: 500 });
   }
 
@@ -99,7 +86,7 @@ export async function handleMetaCatalog(): Promise<Response> {
     "product_type",
     "custom_label_0",
   ];
-  const rows = ((products ?? []) as CatalogProduct[])
+  const rows = products
     .map((product) => {
       const stock = stockCount(product);
       const image = product.image_url || product.images?.[0] || "";

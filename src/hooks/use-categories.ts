@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 
 export interface Category {
   id: string;
@@ -16,7 +16,7 @@ async function load(): Promise<Category[]> {
   if (cache) return cache;
   if (inflight) return inflight;
   inflight = (async () => {
-    const { data } = await supabase
+    const { data } = await mongo
       .from("categories" as never)
       .select("id, name, slug, featured, sort_order")
       .order("sort_order")

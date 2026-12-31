@@ -4,7 +4,7 @@ import { Footer } from "@/components/Footer";
 import { ProductCard } from "@/components/ProductCard";
 import { ProductReviews } from "@/components/ProductReviews";
 import { WishlistButton } from "@/components/WishlistButton";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useCart } from "@/hooks/use-cart";
 import {
   ShoppingBag,
@@ -21,7 +21,7 @@ import {
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useSiteSettings, getSetting } from "@/hooks/use-site-settings";
 import { toast } from "sonner";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables } from "@/integrations/mongodb/types";
 import { trackMetaEvent } from "@/lib/meta-pixel";
 
 export const Route = createFileRoute("/product/$productId")({
@@ -62,14 +62,14 @@ function ProductDetailPage() {
 
   useEffect(() => {
     setLoading(true);
-    supabase
+    mongo
       .from("products")
       .select("*")
       .eq("slug", productId)
       .single()
       .then(({ data, error }) => {
         if (error || !data) {
-          supabase
+          mongo
             .from("products")
             .select("*")
             .eq("id", productId)
@@ -111,7 +111,7 @@ function ProductDetailPage() {
   }, [product]);
 
   function loadRelated(p: Product) {
-    supabase
+    mongo
       .from("products")
       .select("*")
       .eq("category", p.category)
@@ -125,7 +125,7 @@ function ProductDetailPage() {
   }
 
   function loadReviewStats(pid: string) {
-    supabase
+    mongo
       .from("product_reviews")
       .select("rating")
       .eq("product_id", pid)

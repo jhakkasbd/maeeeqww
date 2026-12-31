@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { Plus, Pencil, Trash2, X, Save, Zap } from "lucide-react";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables } from "@/integrations/mongodb/types";
 
 type FlashSale = Tables<"flash_sales">;
 type Product = Tables<"products">;
@@ -25,9 +25,9 @@ export function FlashSalesTab() {
   const fetch = useCallback(async () => {
     setLoading(true);
     const [{ data: s }, { data: p }, { data: sp }] = await Promise.all([
-      supabase.from("flash_sales").select("*").order("starts_at", { ascending: false }),
-      supabase.from("products").select("id, name, slug, price, image_url").order("name"),
-      supabase.from("flash_sale_products").select("*"),
+      mongo.from("flash_sales").select("*").order("starts_at", { ascending: false }),
+      mongo.from("products").select("id, name, slug, price, image_url").order("name"),
+      mongo.from("flash_sale_products").select("*"),
     ]);
     setSales((s as FlashSale[]) || []);
     setProducts((p as Product[]) || []);
@@ -74,7 +74,7 @@ export function FlashSalesTab() {
     if (!editing?.name || !editing.starts_at || !editing.ends_at) return;
     let saleId = editing.id;
     if (isNew) {
-      const { data, error } = await supabase
+      const { data, error } = await mongo
         .from("flash_sales")
         .insert({
           name: editing.name,
@@ -93,7 +93,7 @@ export function FlashSalesTab() {
       }
       saleId = data?.id;
     } else {
-      const { error } = await supabase
+      const { error } = await mongo
         .from("flash_sales")
         .update({
           name: editing.name,
@@ -111,7 +111,7 @@ export function FlashSalesTab() {
       }
     }
     if (saleId) {
-      const { error: deleteError } = await supabase
+      const { error: deleteError } = await mongo
         .from("flash_sale_products")
         .delete()
         .eq("flash_sale_id", saleId);
@@ -127,7 +127,7 @@ export function FlashSalesTab() {
           sale_price: Number(price),
         }));
       if (rows.length > 0) {
-        const { error: insertError } = await supabase.from("flash_sale_products").insert(rows);
+        const { error: insertError } = await mongo.from("flash_sale_products").insert(rows);
         if (insertError) {
           console.error("Failed to save flash sale products", insertError);
           return;
@@ -141,7 +141,7 @@ export function FlashSalesTab() {
 
   const remove = async (id: string) => {
     if (!confirm("Delete this flash sale?")) return;
-    const { error } = await supabase.from("flash_sales").delete().eq("id", id);
+    const { error } = await mongo.from("flash_sales").delete().eq("id", id);
     if (error) {
       console.error("Failed to delete flash sale", error);
       return;

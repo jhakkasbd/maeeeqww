@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, ExternalLink, Megaphone, Search } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import { mongo } from "@/integrations/mongodb/client";
+import type { Tables } from "@/integrations/mongodb/types";
+import { getDatabaseAccessToken } from "@/integrations/firebase/client";
 
 type Product = Tables<"products">;
 
 const backendUrl = (
-  import.meta.env.VITE_BACKEND_URL || (import.meta.env.DEV ? "http://localhost:8081" : "")
+  import.meta.env.VITE_BACKEND_URL ||
+  (import.meta.env.DEV ? "http://localhost:8081" : "https://jhakkasbd.fly.dev")
 ).replace(/\/+$/, "");
 
 function getStockCount(product: Product) {
@@ -25,6 +27,10 @@ export function MetaAdsTab({ onOpenInventory }: { onOpenInventory: () => void })
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [campaignSet, setCampaignSet] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [capiPixelId, setCapiPixelId] = useState("");
+  const [capiAccessToken, setCapiAccessToken] = useState("");
+  const [capiConfigured, setCapiConfigured] = useState(false);
   const [storeUrl, setStoreUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -34,14 +40,16 @@ export function MetaAdsTab({ onOpenInventory }: { onOpenInventory: () => void })
   const loadData = useCallback(async () => {
     setLoading(true);
     setMessage("");
-    const [{ data: productsData, error: productsError }, { data: setting, error: settingError }] =
+    const [
+      { data: productsData, error: productsError },
+      { data: settingsData, error: settingError },
+    ] =
       await Promise.all([
-        supabase.from("products").select("*").order("name"),
-        supabase
+        mongo.from("products").select("*").order("name"),
+        mongo
           .from("site_settings")
-          .select("value")
-          .eq("key", "meta_catalog_store_url")
-          .maybeSingle(),
+          .select("key, value")
+          .in("key", ["meta_catalog_store_url", "meta_pixel_id"]),
       ]);
 
     if (productsError || settingError) {
@@ -49,13 +57,36 @@ export function MetaAdsTab({ onOpenInventory }: { onOpenInventory: () => void })
       setMessage("Could not load catalog data. Check your connection and try again.");
     } else {
       setProducts(productsData || []);
+      const storeSetting = settingsData?.find((row) => row.key === "meta_catalog_store_url");
+      const pixelSetting = settingsData?.find((row) => row.key === "meta_pixel_id");
       setStoreUrl(
-        typeof setting?.value === "string"
-          ? setting.value
+        typeof storeSetting?.value === "string"
+          ? storeSetting.value
           : typeof window !== "undefined"
             ? window.location.origin
             : "",
       );
+      setCapiPixelId(typeof pixelSetting?.value === "string" ? pixelSetting.value : "");
+      try {
+        const accessToken = await getDatabaseAccessToken();
+        const metaResponse = await fetch(`${backendUrl}/meta/settings`, {
+          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+        });
+        const metaPayload: unknown = await metaResponse.json().catch(() => null);
+        if (metaResponse.ok && metaPayload && typeof metaPayload === "object") {
+          if ("pixel_id" in metaPayload && typeof metaPayload.pixel_id === "string") {
+            setCapiPixelId(metaPayload.pixel_id);
+          }
+          if (
+            "access_token_configured" in metaPayload &&
+            typeof metaPayload.access_token_configured === "boolean"
+          ) {
+            setCapiConfigured(metaPayload.access_token_configured);
+          }
+        }
+      } catch (error) {
+        console.error("Could not load Meta integration settings", error);
+      }
     }
     setLoading(false);
   }, []);
@@ -74,6 +105,13 @@ export function MetaAdsTab({ onOpenInventory }: { onOpenInventory: () => void })
         product.meta_catalog_set.toLowerCase().includes(query),
     );
   }, [products, search]);
+  const categories = useMemo(
+    () =>
+      Array.from(new Set(products.map((product) => product.category).filter(Boolean))).sort(
+        (a, b) => a.localeCompare(b),
+      ),
+    [products],
+  );
 
   const feedUrl = backendUrl ? `${backendUrl}/meta/catalog.csv` : "";
   const selectedVisible = filteredProducts.every((product) => selectedIds.includes(product.id));
@@ -82,7 +120,7 @@ export function MetaAdsTab({ onOpenInventory }: { onOpenInventory: () => void })
     if (selectedIds.length === 0) return;
     setSaving(true);
     setMessage("");
-    const { error } = await supabase.from("products").update(updates).in("id", selectedIds);
+    const { error } = await mongo.from("products").update(updates).in("id", selectedIds);
     if (error) {
       console.error("Failed to update Meta catalog products", error);
       setMessage("Could not update the selected products. Please try again.");
@@ -101,7 +139,7 @@ export function MetaAdsTab({ onOpenInventory }: { onOpenInventory: () => void })
   const updateProduct = async (product: Product, updates: Partial<Product>) => {
     setSaving(true);
     setMessage("");
-    const { error } = await supabase.from("products").update(updates).eq("id", product.id);
+    const { error } = await mongo.from("products").update(updates).eq("id", product.id);
     if (error) {
       console.error("Failed to update Meta catalog product", error);
       setMessage(`Could not update ${product.name}. Please try again.`);
@@ -111,6 +149,85 @@ export function MetaAdsTab({ onOpenInventory }: { onOpenInventory: () => void })
       );
     }
     setSaving(false);
+  };
+
+  const updateCategory = async (enabled: boolean) => {
+    if (!selectedCategory) return;
+    const ids = products
+      .filter((product) => product.category === selectedCategory)
+      .map((product) => product.id);
+    if (ids.length === 0) return;
+    setSaving(true);
+    setMessage("");
+    const updates: Partial<Product> = {
+      meta_catalog_enabled: enabled,
+      meta_catalog_set: selectedCategory,
+    };
+    const { error } = await mongo.from("products").update(updates).in("id", ids);
+    if (error) {
+      console.error("Failed to update Meta catalog category", error);
+      setMessage(`Could not update ${selectedCategory}. Please try again.`);
+    } else {
+      setProducts((current) =>
+        current.map((product) =>
+          ids.includes(product.id) ? { ...product, ...updates } : product,
+        ),
+      );
+      setMessage(`${selectedCategory}: ${enabled ? "included" : "excluded"} for Meta catalog.`);
+    }
+    setSaving(false);
+  };
+
+  const saveMetaIntegration = async () => {
+    if (!/^\d+$/.test(capiPixelId)) {
+      setMessage("Enter a valid Meta Pixel ID.");
+      return;
+    }
+    setSaving(true);
+    setMessage("");
+    try {
+      const accessToken = await getDatabaseAccessToken();
+      const response = await fetch(`${backendUrl}/meta/settings`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({
+          pixel_id: capiPixelId,
+          access_token: capiAccessToken,
+        }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const errorMessage =
+          payload &&
+          typeof payload === "object" &&
+          "error" in payload &&
+          typeof payload.error === "string"
+            ? payload.error
+            : "Could not save Meta integration.";
+        throw new Error(errorMessage);
+      }
+      setCapiAccessToken("");
+      setCapiConfigured(true);
+      await mongo
+        .from("site_settings")
+        .upsert(
+          [
+            { key: "meta_pixel_id", value: capiPixelId },
+            { key: "meta_pixel_enabled", value: "true" },
+          ],
+          { onConflict: "key" },
+        );
+      setMessage("Meta integration settings saved.");
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Could not save Meta integration.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   const saveStoreUrl = async () => {
@@ -131,7 +248,7 @@ export function MetaAdsTab({ onOpenInventory }: { onOpenInventory: () => void })
 
     setSaving(true);
     setMessage("");
-    const { error } = await supabase
+    const { error } = await mongo
       .from("site_settings")
       .upsert({ key: "meta_catalog_store_url", value: normalizedUrl }, { onConflict: "key" });
     if (error) {
@@ -175,6 +292,77 @@ export function MetaAdsTab({ onOpenInventory }: { onOpenInventory: () => void })
           Manage inventory
         </button>
       </div>
+
+      <section className="mb-6 border border-border bg-card p-5">
+        <h2 className="mb-5 text-lg font-medium">Meta Integration Settings</h2>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div>
+            <label className="mb-2 flex items-center justify-between text-sm font-medium">
+              <span>Meta Pixel</span>
+              <span className="text-[10px] uppercase tracking-widest text-green-500">
+                {capiPixelId ? "Required" : "Required"}
+              </span>
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={capiPixelId}
+              onChange={(event) =>
+                setCapiPixelId(event.target.value.replace(/\D/g, "").slice(0, 20))
+              }
+              placeholder="Enter Meta Pixel ID"
+              className="w-full border border-border bg-background px-4 py-3 text-sm outline-none focus:border-gold"
+            />
+            <p className="mt-2 text-xs text-muted-foreground">
+              Pixel ID for website tracking and catalog matching.
+            </p>
+          </div>
+          <div>
+            <label className="mb-2 text-sm font-medium">
+              Conversions API Access Token
+            </label>
+            <input
+              type="password"
+              value={capiAccessToken}
+              onChange={(event) => setCapiAccessToken(event.target.value)}
+              placeholder={
+                capiConfigured
+                  ? "Token already configured"
+                  : "Enter Conversions API access token"
+              }
+              className="w-full border border-border bg-background px-4 py-3 text-sm outline-none focus:border-gold"
+            />
+            <p className="mt-2 text-xs text-muted-foreground">
+              Server-side event tracking. Leave blank to keep the existing token.
+            </p>
+          </div>
+        </div>
+        <div className="mt-5 border-t border-border pt-5">
+          <h3 className="mb-3 text-sm font-medium">Tracking Events</h3>
+          <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2 lg:grid-cols-3">
+            {["PageView", "ViewContent", "AddToCart", "InitiateCheckout", "Purchase"].map(
+              (event) => (
+                <label key={event} className="flex items-center gap-2">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-green-500/20 text-green-500">
+                    ✓
+                  </span>
+                  {event}
+                </label>
+              ),
+            )}
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void saveMetaIntegration()}
+              className="bg-gold px-4 py-2.5 text-xs text-primary disabled:opacity-50"
+            >
+              Save integration
+            </button>
+          </div>
+        </div>
+      </section>
 
       <div className="mb-6 grid gap-5 lg:grid-cols-2">
         <section className="border border-border bg-card p-5">
@@ -259,6 +447,50 @@ export function MetaAdsTab({ onOpenInventory }: { onOpenInventory: () => void })
           </p>
         </section>
       </div>
+
+      <section className="mb-6 border border-border bg-card p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-[220px] flex-1">
+            <h2 className="mb-2 font-medium">Category catalog controls</h2>
+            <p className="mb-3 text-xs text-muted-foreground">
+              Include or exclude every product in a category and assign it to a Meta product set.
+            </p>
+            <label className="mb-2 block text-[10px] uppercase tracking-widest text-muted-foreground">
+              Category
+            </label>
+            <select
+              value={selectedCategory}
+              onChange={(event) => setSelectedCategory(event.target.value)}
+              className="w-full border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-gold"
+            >
+              <option value="">Select category</option>
+              {categories.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={saving || !selectedCategory}
+              onClick={() => void updateCategory(true)}
+              className="border border-border px-3 py-2.5 text-xs disabled:opacity-50"
+            >
+              Include category
+            </button>
+            <button
+              type="button"
+              disabled={saving || !selectedCategory}
+              onClick={() => void updateCategory(false)}
+              className="border border-border px-3 py-2.5 text-xs disabled:opacity-50"
+            >
+              Exclude category
+            </button>
+          </div>
+        </div>
+      </section>
 
       <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>

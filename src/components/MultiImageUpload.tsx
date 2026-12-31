@@ -1,6 +1,5 @@
-import { useRef, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { Upload, X, Loader2, Star, Link as LinkIcon, Plus } from "lucide-react";
+import { useState } from "react";
+import { X, Star, Link as LinkIcon, Plus } from "lucide-react";
 
 interface MultiImageUploadProps {
   value: string[];
@@ -14,56 +13,12 @@ export function MultiImageUpload({
   value,
   onChange,
   max = 6,
-  folder = "products",
   label = "Product Images",
 }: MultiImageUploadProps) {
-  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [urlInput, setUrlInput] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const slotsLeft = Math.max(0, max - value.length);
-
-  const handleFiles = async (files: FileList) => {
-    setError("");
-    const arr = Array.from(files).slice(0, slotsLeft);
-    if (arr.length === 0) return;
-
-    setUploading(true);
-    const uploaded: string[] = [];
-
-    for (const file of arr) {
-      if (file.size > 5 * 1024 * 1024) {
-        setError(`${file.name} is too large (max 5MB).`);
-        continue;
-      }
-      if (!file.type.startsWith("image/")) {
-        setError(`${file.name} is not an image.`);
-        continue;
-      }
-
-      const ext = file.name.split(".").pop() || "jpg";
-      const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("product-images")
-        .upload(path, file, { cacheControl: "3600", upsert: false });
-
-      if (uploadError) {
-        setError(uploadError.message);
-        continue;
-      }
-
-      const { data } = supabase.storage.from("product-images").getPublicUrl(path);
-      uploaded.push(data.publicUrl);
-    }
-
-    if (uploaded.length > 0) {
-      onChange([...value, ...uploaded].slice(0, max));
-    }
-    setUploading(false);
-    if (inputRef.current) inputRef.current.value = "";
-  };
 
   const addUrl = () => {
     setError("");
@@ -112,15 +67,6 @@ export function MultiImageUpload({
         </span>
       </div>
 
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        multiple
-        onChange={(e) => e.target.files && handleFiles(e.target.files)}
-        className="hidden"
-      />
-
       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
         {value.map((url, idx) => (
           <div
@@ -154,24 +100,9 @@ export function MultiImageUpload({
         ))}
 
         {slotsLeft > 0 && (
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            disabled={uploading}
-            className="aspect-[3/4] border-2 border-dashed border-border hover:border-gold flex flex-col items-center justify-center gap-1 text-muted-foreground hover:text-gold transition-colors text-[10px]"
-          >
-            {uploading ? (
-              <>
-                <Loader2 size={18} className="animate-spin" />
-                <span>Uploading...</span>
-              </>
-            ) : (
-              <>
-                <Upload size={18} strokeWidth={1.5} />
-                <span className="tracking-wider uppercase">Upload</span>
-              </>
-            )}
-          </button>
+          <div className="aspect-[3/4] border-2 border-dashed border-border flex items-center justify-center text-muted-foreground">
+            <LinkIcon size={18} strokeWidth={1.5} />
+          </div>
         )}
       </div>
 
@@ -210,8 +141,7 @@ export function MultiImageUpload({
       )}
 
       <p className="text-[10px] text-muted-foreground mt-2 font-light">
-        Upload from device <span className="text-foreground/60">or</span> paste image URLs. First
-        image is the main/cover. Up to {max} images.
+        Paste image URLs. First image is the main/cover. Up to {max} images.
       </p>
 
       {error && <p className="text-xs text-destructive mt-2">{error}</p>}

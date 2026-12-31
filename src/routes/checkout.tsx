@@ -3,7 +3,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { useCart } from "@/hooks/use-cart";
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useState, useEffect, useRef } from "react";
 import { Tag, Check, X } from "lucide-react";
 import { toast } from "sonner";
@@ -110,7 +110,7 @@ function CheckoutPage() {
     setCouponError("");
     try {
       const code = couponCode.trim().toUpperCase();
-      const { data, error } = await supabase.rpc("validate_coupon", {
+      const { data, error } = await mongo.rpc("validate_coupon", {
         _code: code,
         _order_amount: totalPrice,
       });
@@ -164,7 +164,7 @@ function CheckoutPage() {
         .join(", ");
 
       // Server-side validated order placement (prices, stock, coupon all recomputed in DB)
-      const { data: orderId, error: rpcError } = await supabase.rpc(
+      const { data: orderId, error: rpcError } = await mongo.rpc(
         "place_order" as never,
         {
           _items: orderItems,
@@ -221,7 +221,7 @@ function CheckoutPage() {
       if (hasMetaPixelConsent()) {
         void (async () => {
           try {
-            const { data, error } = await supabase
+            const { data, error } = await mongo
               .from("orders")
               .select("total")
               .eq("id", String(orderId))
@@ -244,8 +244,8 @@ function CheckoutPage() {
         })();
       }
 
-      // Telegram notification via Lovable Cloud edge function — fire-and-forget
-      supabase.functions
+      // Send Telegram order notification without blocking or changing checkout success.
+      mongo.functions
         .invoke("notify-order", {
           body: {
             orderId: orderId as unknown as string,

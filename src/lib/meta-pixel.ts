@@ -14,8 +14,18 @@ type MetaFbq = ((...args: unknown[]) => void) & {
   version: string;
 };
 
-const pendingEvents: Array<{ event: MetaPixelEvent; data?: MetaPixelData }> = [];
+const pendingEvents: Array<{
+  event: MetaPixelEvent;
+  data?: MetaPixelData;
+  eventId: string;
+}> = [];
 let pixelActive = false;
+let capiActive = false;
+let metaPixelId = "";
+const backendUrl = (
+  import.meta.env.VITE_BACKEND_URL ||
+  (import.meta.env.DEV ? "http://localhost:8081" : "https://jhakkasbd.fly.dev")
+).replace(/\/+$/, "");
 
 declare global {
   interface Window {
@@ -31,6 +41,42 @@ export function setMetaPixelActive(active: boolean) {
   if (!active) pendingEvents.length = 0;
 }
 
+export function configureMetaConversionsApi(active: boolean, pixelId = "") {
+  capiActive = active;
+  metaPixelId = pixelId.trim();
+}
+
+function createEventId(event: MetaPixelEvent) {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `${event}_${crypto.randomUUID()}`;
+  }
+  return `${event}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+}
+
+async function sendConversionsApiEvent(
+  event: MetaPixelEvent,
+  data: MetaPixelData | undefined,
+  eventId: string,
+) {
+  if (!capiActive || !backendUrl) return;
+  try {
+    await fetch(`${backendUrl}/meta/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event_name: event,
+        event_id: eventId,
+        pixel_id: metaPixelId || undefined,
+        event_source_url:
+          typeof window !== "undefined" ? window.location.href : undefined,
+        custom_data: data,
+      }),
+    });
+  } catch (error) {
+    console.warn("Meta Conversions API event failed", error);
+  }
+}
+
 export function hasMetaPixelConsent() {
   return (
     typeof window !== "undefined" &&
@@ -40,13 +86,15 @@ export function hasMetaPixelConsent() {
 
 export function trackMetaEvent(event: MetaPixelEvent, data?: MetaPixelData) {
   if (!hasMetaPixelConsent()) return;
+  const eventId = createEventId(event);
 
   if (!pixelActive || !window.fbq) {
-    pendingEvents.push({ event, data });
-    return;
+    pendingEvents.push({ event, data, eventId });
+  } else {
+    if (data) window.fbq("track", event, data, { eventID: eventId });
+    else window.fbq("track", event, undefined, { eventID: eventId });
   }
-  if (data) window.fbq("track", event, data);
-  else window.fbq("track", event);
+  void sendConversionsApiEvent(event, data, eventId);
 }
 
 export function setMetaPixelConsent(consent: "granted" | "denied") {
@@ -88,7 +136,10 @@ export function initializeMetaPixel(pixelId: string) {
   while (pendingEvents.length > 0) {
     const pending = pendingEvents.shift();
     if (!pending) continue;
-    if (pending.data) window.fbq("track", pending.event, pending.data);
-    else window.fbq("track", pending.event);
+    if (pending.data) {
+      window.fbq("track", pending.event, pending.data, { eventID: pending.eventId });
+    } else {
+      window.fbq("track", pending.event, undefined, { eventID: pending.eventId });
+    }
   }
 }

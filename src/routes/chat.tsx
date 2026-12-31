@@ -5,8 +5,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useChatSession } from "@/hooks/use-chat-session";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import { mongo } from "@/integrations/mongodb/client";
+import type { Tables } from "@/integrations/mongodb/types";
 
 type ChatSession = Tables<"chat_sessions">;
 type ChatMessage = Tables<"chat_messages">;
@@ -73,7 +73,7 @@ function ChatPage() {
   // Load all sessions for this user
   useEffect(() => {
     if (!user) return;
-    supabase
+    mongo
       .from("chat_sessions")
       .select("*")
       .eq("user_id", user.id)
@@ -87,7 +87,7 @@ function ChatPage() {
       setViewingMessages([]);
       return;
     }
-    supabase
+    mongo
       .from("chat_messages")
       .select("*")
       .eq("session_id", viewingSessionId)

@@ -4,6 +4,7 @@ import { useSiteSettings } from "@/hooks/use-site-settings";
 import {
   initializeMetaPixel,
   META_PIXEL_CONSENT_KEY,
+  configureMetaConversionsApi,
   setMetaPixelActive,
   setMetaPixelConsent,
   trackMetaEvent,
@@ -16,6 +17,14 @@ export function MetaPixelIntegration() {
   const [showConsent, setShowConsent] = useState(false);
   const enabled = settings.meta_pixel_enabled === "true";
   const pixelId = settings.meta_pixel_id?.trim() ?? "";
+  const capiEnabled = settings.meta_capi_enabled === "true";
+
+  useEffect(() => {
+    configureMetaConversionsApi(
+      enabled && consent === "granted" && /^\d+$/.test(pixelId) && capiEnabled,
+      pixelId,
+    );
+  }, [enabled, consent, pixelId, capiEnabled]);
 
   useEffect(() => {
     const readConsent = () => {

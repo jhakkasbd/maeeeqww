@@ -4,10 +4,10 @@ import { Footer } from "@/components/Footer";
 import { ProductCard } from "@/components/ProductCard";
 import { Marquee } from "@/components/Marquee";
 
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { ArrowRight, Grid2X2, Phone, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables } from "@/integrations/mongodb/types";
 import { useSiteSettings, getSetting } from "@/hooks/use-site-settings";
 import { useIsMobile } from "@/hooks/use-mobile";
 import heroBanner from "@/assets/hero-banner.jpg";
@@ -124,7 +124,7 @@ function HomePage() {
   const homeVideoDesc = getSetting(
     settings,
     "home_video_description",
-    "A sample reel — the new film for the Jhakkas Family.",
+    "",
   );
   const lookbookProducts = Array.from({ length: 6 }, (_, i) =>
     lookbookProductPool.length > 0
@@ -133,14 +133,14 @@ function HomePage() {
   );
 
   useEffect(() => {
-    const featuredQuery = supabase
+    const featuredQuery = mongo
       .from("products")
       .select("*")
       .eq("featured", true)
       .order("sort_order")
       .order("created_at", { ascending: false });
 
-    const lookbookQuery = supabase
+    const lookbookQuery = mongo
       .from("products")
       .select("*")
       .eq("in_stock", true)
@@ -241,7 +241,7 @@ function HomePage() {
               key={`${src}-${i}`}
               src={src}
               alt={`${heroTitle} slide ${i + 1}`}
-              className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-[1200ms] ease-out ${
+              className={`absolute inset-0 w-full h-full object-cover object-top transition-opacity duration-[1200ms] ease-out ${
                 i === heroIndex ? "opacity-100" : "opacity-0"
               }`}
               loading={i === 0 ? "eager" : "lazy"}

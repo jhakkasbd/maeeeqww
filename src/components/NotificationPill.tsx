@@ -1,7 +1,7 @@
 import { Bell, Check, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { supabase } from "@/integrations/supabase/client";
+import { mongo } from "@/integrations/mongodb/client";
 import { useAuth } from "@/hooks/use-auth";
 
 interface Notification {
@@ -31,7 +31,7 @@ export function NotificationPill() {
 
   const load = async () => {
     if (!user) return;
-    const { data } = await supabase
+    const { data } = await mongo
       .from("notifications" as never)
       .select("*")
       .eq("user_id", user.id)
@@ -47,7 +47,7 @@ export function NotificationPill() {
     }
     load();
     // Unique channel name per mount to avoid "add callbacks after subscribe" in StrictMode.
-    const channel = supabase.channel(`notif-${user.id}-${Math.random().toString(36).slice(2, 8)}`);
+    const channel = mongo.channel(`notif-${user.id}-${Math.random().toString(36).slice(2, 8)}`);
     channel
       .on(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,7 +57,7 @@ export function NotificationPill() {
       )
       .subscribe();
     return () => {
-      supabase.removeChannel(channel);
+      mongo.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
@@ -74,12 +74,12 @@ export function NotificationPill() {
 
   const markRead = async (id: string) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase.from("notifications" as never) as any).update({ read: true }).eq("id", id);
+    await (mongo.from("notifications" as never) as any).update({ read: true }).eq("id", id);
     setItems((s) => s.map((n) => (n.id === id ? { ...n, read: true } : n)));
   };
 
   const remove = async (id: string) => {
-    await supabase
+    await mongo
       .from("notifications" as never)
       .delete()
       .eq("id", id);
@@ -89,7 +89,7 @@ export function NotificationPill() {
   const markAllRead = async () => {
     if (!user) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase.from("notifications" as never) as any)
+    await (mongo.from("notifications" as never) as any)
       .update({ read: true })
       .eq("user_id", user.id)
       .eq("read", false);
